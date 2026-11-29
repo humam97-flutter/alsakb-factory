@@ -4,6 +4,8 @@ import { Alert, type IdPageProps } from "@/components/ui";
 import { PrintButton } from "@/components/print-button";
 import { NestSvg, YieldBar } from "@/components/nest-svg";
 import { can, getMe } from "@/lib/auth";
+import { cutTime, mergeCutRates } from "@/lib/cut-cost";
+import { cutPath } from "@/lib/cut-path";
 import { getCutSettings } from "@/lib/cutting";
 import { money, num } from "@/lib/labels";
 import { partKeys } from "@/lib/dxf";
@@ -30,6 +32,12 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
   const { data: shapes } = await db.from("cut_parts").select("id, geometry").in("id", [...new Set(placed.map((x) => x.part_id))]).not("geometry", "is", null);
   const geoms = Object.fromEntries((shapes ?? []).map((x) => [x.id, x.geometry as Geom]));
   const rems = c.remnants as Rect[];
+  // مسار القص ووقته التقديري
+  const { data: st } = await db.from("settings").select("cut_rates").eq("id", 1).maybeSingle();
+  const rates = mergeCutRates(st?.cut_rates);
+  const path = cutPath(placed, { kerf: s.kerf, lead: rates.lead_mm, commonLine: !!rates.common_line, geoms });
+  const time = cutTime(rates, Number(p.thickness), path.cutLen - path.commonLen, path.pierces, 1, path.rapidLen);
+  const showPath = sp.path !== "0";
   const draft = c.status === "draft";
   const edit = can.production(me.role);
   const y = Number(c.plate_kg) ? (Number(c.parts_kg) / Number(c.plate_kg)) * 100 : 0;
@@ -56,6 +64,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
         <Link className="btn ghost" href={`/cutting/plans?order=${o.id}`}>كل مخططات الأمر</Link>
         <a className="btn ghost" href={`/cutting/plans/${c.id}/dxf`} download>تنزيل DXF للـ CNC</a>
         <a className="btn ghost" href={`/cutting/plans/${c.id}/dxf?remnants=1`} download>DXF مع البقايا</a>
+        <Link className="btn ghost" href={`/cutting/plans/${c.id}${showPath ? "?path=0" : ""}`}>{showPath ? "إخفاء مسار القص" : "عرض مسار القص"}</Link>
         <PrintButton />
       </div>
 
@@ -64,7 +73,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
           <h3>{p.grade} · سمك {Number(p.thickness)} ملم · <bdi className="num ltr">{Number(p.length_mm)}×{Number(p.width_mm)}</bdi></h3>
           <span className="meta num">{[p.heat_no && `Heat ${p.heat_no}`, p.cert_no && `MTC ${p.cert_no}`, p.location].filter(Boolean).join(" · ")}</span>
         </div>
-        <NestSvg L={Number(p.length_mm)} W={Number(p.width_mm)} placed={placed} remnants={rems} edge={s.edge} geoms={geoms} />
+        <NestSvg L={Number(p.length_mm)} W={Number(p.width_mm)} placed={placed} remnants={rems} edge={s.edge} geoms={geoms} path={showPath ? path : null} />
         <div className="nest-stats">
           <span>وزن اللوح <b>{num(c.plate_kg)}</b> كغم</span>
           <span>القطع <b>{num(c.parts_kg)}</b> كغم</span>
@@ -73,6 +82,13 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
           <span>الاستغلال <b>{y.toFixed(1)}%</b></span>
           <span>كلفة المادة على الأمر <b>{money(c.material_cost)}</b></span>
           <span>خسارة الهدر <b>{money(c.loss_value)}</b></span>
+        </div>
+        <div className="nest-stats">
+          <span>طول القص <b>{num(Math.round((path.cutLen - path.commonLen) / 100) / 10)}</b> م</span>
+          {path.commonLen > 0 && <span>وفّرت الحافة المشتركة <b>{num(Math.round(path.commonLen / 100) / 10)}</b> م</span>}
+          <span>الثقوب <b>{num(path.pierces)}</b></span>
+          <span>التنقل بدون قص <b>{num(Math.round(path.rapidLen / 100) / 10)}</b> م</span>
+          <span>وقت القص التقديري <b>{num(Math.round(time.minutes))}</b> دقيقة</span>
         </div>
         <div style={{ marginTop: 8 }}><YieldBar parts={Number(c.parts_kg)} remnant={Number(c.remnant_kg)} scrap={Number(c.scrap_kg)} /></div>
       </div>
@@ -88,6 +104,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
         </table>
       </div>
       <p className="meta">عرض خط القص {s.kerf} ملم، وحافة اللوح {s.edge} ملم محسوبة. القطع اللي عليها (مدوّرة) بالتلميح تنقص بالعرض.</p>
+      <p className="meta">مسار القص: الرقم الأحمر ترتيب القطعة، والنقطة الحمرا مكان الثقب بالسكراب، والخط المنقط تنقل الماكنة. الفتحات والقطع اللي بداخلها تنقص قبل الحد الخارجي. ملف DXF ينكتب بنفس الترتيب ويا طبقة LEADIN لخطوط الدخول. الحافة المشتركة (البرتقالي) محسوبة بالوقت، وتتفعل بالماكنة من برنامج الـ CNC.</p>
 
       {draft && edit && (
         <div className="panel noprint" style={{ marginTop: 14 }}>

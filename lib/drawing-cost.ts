@@ -1,5 +1,6 @@
 // من قطع المخطط ← ترتيب على الألواح ← كلفة المادة والقص والتصنيع ← الوقت بالمراحل
 // يشتغل بالمتصفح (للمعاينة المباشرة) وبالسيرفر (وقت الحفظ) بنفس الحساب
+import { cutPath, type CutPath } from "./cut-path";
 import { cutTime, CUT_MACHINE, type CutRates } from "./cut-cost";
 import type { Geom } from "./dxf-import";
 import { paint } from "./engineering";
@@ -47,7 +48,7 @@ export type DrawInput = {
   centers: Center[];
 };
 
-export type Group = { grade: string; thickness: number; netKg: number; plates: number; stock: number; buy: number; plateKg: number; remnantKg: number; scrapKg: number; cost: number; cutLen: number; pierces: number; cut: ReturnType<typeof cutTime> };
+export type Group = { grade: string; thickness: number; netKg: number; plates: number; stock: number; buy: number; plateKg: number; remnantKg: number; scrapKg: number; cost: number; cutLen: number; pierces: number; common: number; rapid: number; cut: ReturnType<typeof cutTime> };
 export type StageH = { name: string; hours: number; days: number };
 
 const R = (x: number, d = 0) => Math.round(x * 10 ** d) / 10 ** d;
@@ -83,16 +84,20 @@ export function costDrawing(inp: DrawInput) {
   const gk = (g: string, t: number) => `${g.trim().toUpperCase()}|${t}`;
   for (const p of parts) {
     const k = gk(p.grade, p.thickness);
-    const g = groups.get(k) ?? { grade: p.grade, thickness: p.thickness, netKg: 0, plates: 0, stock: 0, buy: 0, plateKg: 0, remnantKg: 0, scrapKg: 0, cost: 0, cutLen: 0, pierces: 0, cut: cutTime(inp.cut, p.thickness, 0, 0, 0) };
+    const g = groups.get(k) ?? { grade: p.grade, thickness: p.thickness, netKg: 0, plates: 0, stock: 0, buy: 0, plateKg: 0, remnantKg: 0, scrapKg: 0, cost: 0, cutLen: 0, pierces: 0, common: 0, rapid: 0, cut: cutTime(inp.cut, p.thickness, 0, 0, 0) };
     const n = p.qty * sets;
     g.netKg += kgOf(p.area, p.thickness, 7.85) * n;
     g.cutLen += p.cutLen * n;
     g.pierces += p.pierces * n;
     groups.set(k, g);
   }
-  for (const l of layouts) {
+  // مسار القص لكل لوح: التنقل بين القطع والحواف المشتركة
+  const paths: CutPath[] = layouts.map((l) => cutPath(l.placed, { kerf: inp.settings.kerf, lead: inp.cut.lead_mm, commonLine: !!inp.cut.common_line, geoms: shapes }));
+  for (const [li, l] of layouts.entries()) {
     const g = groups.get(gk(l.plate.grade, Number(l.plate.thickness)));
     if (!g) continue;
+    g.common += paths[li].commonLen;
+    g.rapid += paths[li].rapidLen;
     g.plates++;
     if (l.virtual) g.buy++;
     else g.stock++;
@@ -103,7 +108,7 @@ export function costDrawing(inp: DrawInput) {
     const price = l.virtual || !Number(l.plate.price_kg) ? inp.priceKg : Number(l.plate.price_kg);
     g.cost += (l.plate_kg - l.remnant_kg) * price - l.scrap_kg * inp.settings.scrapPrice;
   }
-  for (const g of groups.values()) g.cut = cutTime(inp.cut, g.thickness, g.cutLen, g.pierces, g.plates);
+  for (const g of groups.values()) g.cut = cutTime(inp.cut, g.thickness, Math.max(0, g.cutLen - g.common), g.pierces, g.plates, g.rapid);
 
   const gs = [...groups.values()].sort((a, b) => a.thickness - b.thickness);
   const netKg = gs.reduce((a, g) => a + g.netKg, 0);
@@ -123,7 +128,7 @@ export function costDrawing(inp: DrawInput) {
   }
   for (const g of gs) {
     if (!g.cutLen) continue;
-    lines.push({ category: "labor", description: `قص ${CUT_MACHINE[g.cut.machine]} سمك ${g.thickness}: ${R(g.cutLen / 1000, 1)} م قص، ${g.pierces} ثقب، ${g.plates} لوح`, qty: R(g.cut.minutes / 60, 1), unit: "ساعة", unit_cost: inp.rates.labor_hour });
+    lines.push({ category: "labor", description: `قص ${CUT_MACHINE[g.cut.machine]} سمك ${g.thickness}: ${R((g.cutLen - g.common) / 1000, 1)} م قص${g.common ? ` (وفّرنا ${R(g.common / 1000, 1)} م بالحافة المشتركة)` : ""}، ${g.pierces} ثقب، ${g.plates} لوح`, qty: R(g.cut.minutes / 60, 1), unit: "ساعة", unit_cost: inp.rates.labor_hour });
     lines.push({ category: "other", description: `تشغيل ماكنة ${CUT_MACHINE[g.cut.machine]} (كهرباء وغاز ومستهلكات)`, qty: R(g.cut.minutes / 60, 1), unit: "ساعة ماكنة", unit_cost: inp.cut[`${g.cut.machine}_hour`] });
   }
 
@@ -160,6 +165,7 @@ export function costDrawing(inp: DrawInput) {
   const price = Math.round((cost * (1 + inp.rates.margin_pct / 100)) / 1000) * 1000;
   return {
     layouts,
+    paths,
     unplaced,
     groups: gs,
     lines,
@@ -173,7 +179,9 @@ export function costDrawing(inp: DrawInput) {
       sheets: layouts.length,
       buy: layouts.filter((l) => l.virtual).length,
       yield: plateKg ? netKg / plateKg : 0,
-      cutLen: gs.reduce((a, g) => a + g.cutLen, 0),
+      cutLen: gs.reduce((a, g) => a + g.cutLen - g.common, 0),
+      commonLen: gs.reduce((a, g) => a + g.common, 0),
+      rapidLen: gs.reduce((a, g) => a + g.rapid, 0),
       pierces: gs.reduce((a, g) => a + g.pierces, 0),
       cutHours,
       hours: stageDays.reduce((a, s) => a + s.hours, 0),

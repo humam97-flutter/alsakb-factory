@@ -1,9 +1,11 @@
 import { placeGeom, type Geom, type Pt } from "@/lib/dxf-import";
+import type { CutPath } from "@/lib/cut-path";
 import type { Placed, Rect } from "@/lib/nesting";
 
 // ملف DXF (R12) لمخطط القص: يفتح ببرامج الـ CNC (ليزر وبلازما) و AutoCAD و LibreCAD
 // الوحدة ملم، ونقطة الأصل زاوية اللوح السفلى اليسرى. الطبقات: PLATE حدود اللوح، PARTS القطع، HOLES الفتحات، REMNANTS البقايا، LABELS الرموز
-export function planDxf(L: number, W: number, placed: Placed[], remnants: Rect[], opts: { title: string; withRemnants?: boolean; geoms?: Record<string, Geom | null | undefined> } = { title: "" }) {
+// وإذا انطى مسار القص: الحدود تنكتب بترتيب القص (أغلب برامج الـ CNC تقص بترتيب الملف)، وطبقة LEADIN لخطوط الدخول، وORDER لأرقام الترتيب
+export function planDxf(L: number, W: number, placed: Placed[], remnants: Rect[], opts: { title: string; withRemnants?: boolean; geoms?: Record<string, Geom | null | undefined>; path?: CutPath | null } = { title: "" }) {
   const out: string[] = [];
   const g = (code: number, v: string | number) => out.push(String(code), typeof v === "number" ? fmt(v) : v);
   const fmt = (n: number) => (Math.round(n * 1000) / 1000).toString();
@@ -18,7 +20,7 @@ export function planDxf(L: number, W: number, placed: Placed[], remnants: Rect[]
   g(9, "$EXTMAX"); g(10, L); g(20, W); g(30, 0);
   g(0, "ENDSEC");
 
-  const layers: [string, number][] = [["PLATE", 7], ["PARTS", 1], ["HOLES", 5], ["REMNANTS", 3], ["LABELS", 8]];
+  const layers: [string, number][] = [["PLATE", 7], ["PARTS", 1], ["HOLES", 5], ["REMNANTS", 3], ["LABELS", 8], ...(opts.path ? ([["LEADIN", 6], ["ORDER", 2]] as [string, number][]) : [])];
   g(0, "SECTION"); g(2, "TABLES");
   g(0, "TABLE"); g(2, "LAYER"); g(70, layers.length);
   for (const [name, color] of layers) { g(0, "LAYER"); g(2, name); g(70, 0); g(62, color); g(6, "CONTINUOUS"); }
@@ -32,7 +34,7 @@ export function planDxf(L: number, W: number, placed: Placed[], remnants: Rect[]
     line(layer, x, a, x + w, a); line(layer, x + w, a, x + w, b); line(layer, x + w, b, x, b); line(layer, x, b, x, a);
   };
   const circle = (layer: string, cx: number, cy: number, r: number) => { g(0, "CIRCLE"); g(8, layer); g(10, cx); g(20, Y(cy)); g(30, 0); g(40, r); };
-  const text = (x: number, y: number, h: number, s: string) => { g(0, "TEXT"); g(8, "LABELS"); g(10, x); g(20, Y(y)); g(30, 0); g(40, h); g(1, s); g(72, 1); g(11, x); g(21, Y(y)); g(31, 0); };
+  const text = (x: number, y: number, h: number, s: string, layer = "LABELS") => { g(0, "TEXT"); g(8, layer); g(10, x); g(20, Y(y)); g(30, 0); g(40, h); g(1, s); g(72, 1); g(11, x); g(21, Y(y)); g(31, 0); };
 
   const polyline = (layer: string, pts: Pt[]) => {
     g(0, "POLYLINE"); g(8, layer); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 1);
@@ -41,9 +43,21 @@ export function planDxf(L: number, W: number, placed: Placed[], remnants: Rect[]
   };
 
   rect("PLATE", 0, 0, L, W);
+  if (opts.path) {
+    let n = 0;
+    for (const c of opts.path.contours) {
+      const layer = c.kind === "outer" ? "PARTS" : "HOLES";
+      line("LEADIN", c.pierce[0], Y(c.pierce[1]), c.start[0], Y(c.start[1]));
+      if (c.circle) circle(layer, c.circle.cx, c.circle.cy, c.circle.r);
+      else polyline(layer, c.pts);
+      if (c.kind === "outer") text(c.pierce[0], c.pierce[1] - 12, 10, String(++n), "ORDER");
+    }
+  }
   for (const p of placed) {
     const geo = opts.geoms?.[p.part_id];
-    if (geo) {
+    if (opts.path) {
+      // الحدود انكتبت فوگ بترتيب القص
+    } else if (geo) {
       const pg = placeGeom(geo, p);
       if (pg.circle) circle("PARTS", p.x + p.w / 2, p.y + p.h / 2, pg.circle);
       else polyline("PARTS", pg.outer);
