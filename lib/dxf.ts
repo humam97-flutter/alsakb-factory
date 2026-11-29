@@ -44,7 +44,7 @@ export function planDxf(L: number, W: number, placed: Placed[], remnants: Rect[]
   for (const p of placed) {
     const geo = opts.geoms?.[p.part_id];
     if (geo) {
-      const pg = placeGeom(geo, p.rot ? p.h : p.w, p.rot, p.x, p.y);
+      const pg = placeGeom(geo, p);
       if (pg.circle) circle("PARTS", p.x + p.w / 2, p.y + p.h / 2, pg.circle);
       else polyline("PARTS", pg.outer);
       for (const h of pg.holes) h.kind === "circle" ? circle("HOLES", h.cx, h.cy, h.r) : polyline("HOLES", h.pts);

@@ -29,7 +29,7 @@ export function NestSvg({ L, W, placed, remnants, edge = 0, max = 900, geoms }: 
           <g key={i} style={{ ["--c" as string]: tone(p.part_id) }}>
             <title>{`${p.name}: ${Math.round(p.w)}×${Math.round(p.h)}${p.rot ? " (مدوّرة)" : ""}`}</title>
             {geoms?.[p.part_id] ? (
-              <GeomShape g={placeGeom(geoms[p.part_id]!, p.rot ? p.h : p.w, p.rot, p.x, p.y)} />
+              <GeomShape g={placeGeom(geoms[p.part_id]!, p)} />
             ) : p.shape === "rect" ? (
               <rect x={p.x} y={p.y} width={p.w} height={p.h} className="nest-part" />
             ) : (

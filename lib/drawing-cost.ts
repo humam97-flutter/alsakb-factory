@@ -73,7 +73,9 @@ export function costDrawing(inp: DrawInput) {
   const sets = Math.max(1, Math.round(inp.sets));
   const parts = inp.parts.filter((p) => p.include && p.qty > 0 && p.thickness > 0);
   const nestParts = parts.map((p) => toNestPart(p, sets));
-  const { layouts, unplaced } = nest(nestParts, inp.useStock ? inp.plates : [], inp.settings);
+  // أشكال القطع الحرة والقطع اللي بيها فتحات، حتى ينجرب الترتيب بالشكل الحقيقي
+  const shapes = Object.fromEntries(parts.filter((p) => p.shape === "poly" || p.holes > (p.shape === "ring" ? 1 : 0)).map((p) => [p.key, p.geom]));
+  const { layouts, unplaced } = nest(nestParts, inp.useStock ? inp.plates : [], inp.settings, shapes);
   const byKey = new Map(parts.map((p) => [p.key, p]));
 
   // لكل نوع وسمك: الألواح والوزن والقص

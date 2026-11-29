@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { GeomShape, NestSvg, YieldBar } from "@/components/nest-svg";
 import { CUT_MACHINE, type CutMachine, type CutRates } from "@/lib/cut-cost";
 import { costDrawing, JOB_TYPE, type DrawPart } from "@/lib/drawing-cost";
@@ -70,10 +70,12 @@ export function Importer(props: {
       })),
     [extracted, edits, thick, grade],
   );
+  // الترتيب بالشكل الحقيقي ياخذ لحظة بالشغلات الكبيرة، فنأجله حتى تبقى الكتابة سلسة
+  const dParts = useDeferredValue(parts), dSets = useDeferredValue(sets), dPrice = useDeferredValue(priceKg);
   const res = useMemo(() => {
-    if (!parts.some((p) => p.include)) return null;
-    return costDrawing({ parts, sets, job, useStock, plates: props.plates, settings: props.settings, cut: { ...props.cut, machine }, rates: props.rates, priceKg, centers: props.centers });
-  }, [parts, sets, job, useStock, machine, priceKg, props]);
+    if (!dParts.some((p) => p.include)) return null;
+    return costDrawing({ parts: dParts, sets: dSets, job, useStock, plates: props.plates, settings: props.settings, cut: { ...props.cut, machine }, rates: props.rates, priceKg: dPrice, centers: props.centers });
+  }, [dParts, dSets, job, useStock, machine, dPrice, props]);
 
   const geoms = useMemo(() => Object.fromEntries(parts.filter((p) => p.shape === "poly" || p.holes > (p.shape === "ring" ? 1 : 0)).map((p) => [p.key, p.geom])), [parts]);
   const edit = (key: string, patch: Partial<DrawPart>) => setEdits((e) => ({ ...e, [key]: { ...e[key], ...patch } }));

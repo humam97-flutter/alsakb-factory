@@ -1,4 +1,5 @@
 import { cache } from "react";
+import type { Geom } from "./dxf-import";
 import { countPlaced, nest, parseSizes, type CutSettings, type Part, type Plate } from "./nesting";
 import { supabase } from "./supabase/server";
 
@@ -45,6 +46,8 @@ export async function proposeForOrder(orderId: string) {
     .filter((p) => p.qty > 0);
   // اللوح المحجوز لمخطط هذا الأمر نفسه يرجع للمنافسة لأن الاقتراح الجديد يعوّض المسودة
   const pool = (plates ?? []).filter((p) => p.status === "available" || mine.has(p.id)) as Plate[];
-  const result = nest(remaining, pool, s);
+  // القطع اللي إلها رسم من مخطط DXF تنرتب بشكلها الحقيقي
+  const shapes = Object.fromEntries(remaining.filter((p) => (p as Part & { geometry?: unknown }).geometry).map((p) => [p.id, (p as Part & { geometry: Geom }).geometry]));
+  const result = nest(remaining, pool, s, shapes);
   return { ...result, parts: parts ?? [], remaining, settings: s, drafts: drafts.length, doneCount: done };
 }
