@@ -23,6 +23,10 @@ export default async function CustomerPage({ params, searchParams }: IdPageProps
     db.from("settings").select("factory_name").eq("id", 1).maybeSingle(),
     db.from("invoice_totals").select("invoice_id, total, balance").eq("customer_id", id),
   ]);
+  const [{ data: credits }, { data: cheques }] = await Promise.all([
+    db.from("credit_notes").select("id, no, day, amount, currency, reason, invoice:invoices(no)").eq("customer_id", id),
+    db.from("cheques").select("id, no, bank, amount, currency, due_date, status").eq("customer_id", id).in("status", ["pending", "deposited"]).order("due_date"),
+  ]);
   const qids = (quotes ?? []).map((q) => q.id);
   const { data: qtot } = qids.length ? await db.from("quote_totals").select("quote_id, total").in("quote_id", qids) : { data: [] };
   const invTot = new Map((itot ?? []).map((t) => [t.invoice_id, t]));
@@ -48,6 +52,14 @@ export default async function CustomerPage({ params, searchParams }: IdPageProps
       debit: 0,
       credit: Number(p.amount),
       label: `قبض ${PAY_METHOD[p.method] ?? ""}${p.invoice ? ` على فاتورة #${(p.invoice as { no: number }).no}` : ""}${p.note ? ` · ${p.note}` : ""}`,
+    })),
+    ...(credits ?? []).map((x) => ({
+      id: "c" + x.id,
+      day: x.day,
+      currency: x.currency,
+      debit: 0,
+      credit: Number(x.amount),
+      label: `إشعار دائن #${x.no}${x.invoice ? ` على فاتورة #${(x.invoice as unknown as { no: number }).no}` : ""} · ${x.reason}`,
     })),
   ].sort((a, b) => a.day.localeCompare(b.day) || (a.debit ? -1 : 1));
 
@@ -84,6 +96,13 @@ export default async function CustomerPage({ params, searchParams }: IdPageProps
         )}
       </div>
       {edit && <CustomerForm c={c} />}
+      {(cheques ?? []).length > 0 && (
+        <p className="meta">
+          صكوك بالطريق (ما انحسبت بالرصيد لحد ما تنصرف):{" "}
+          {(cheques ?? []).map((q) => `${q.no} بـ ${money(q.amount, q.currency)} يستحق ${q.due_date}`).join("، ")}.{" "}
+          <Link href="/accounts/cheques">الصكوك</Link>
+        </p>
+      )}
 
       <div className="kpis">
         {Object.keys(running).length === 0 && <div className="kpi"><b>0</b><span>الرصيد</span></div>}

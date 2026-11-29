@@ -135,7 +135,7 @@ export const REQUEST_STATUS: Record<string, Opt> = {
 };
 
 export const EXPENSE_CATEGORIES = ["إيجار", "كهرباء وطنية", "مولدة ووقود", "غاز وأوكسجين", "نقل وتحميل", "ضيافة", "صيانة مبنى", "رواتب إدارية", "ضرائب ورسوم", "اتصالات وإنترنت", "أخرى"];
-export const CASH_KIND: Record<string, string> = { opening: "رصيد افتتاحي", deposit: "إيداع", withdraw: "سحب", exchange: "تصريف عملة" };
+export const CASH_KIND: Record<string, string> = { opening: "رصيد افتتاحي", deposit: "إيداع", withdraw: "سحب", exchange: "تصريف عملة", transfer: "تحويل" };
 
 export const QC_RESULT: Record<string, Opt> = {
   pass: { label: "مقبول", tone: "ok" },
@@ -143,3 +143,22 @@ export const QC_RESULT: Record<string, Opt> = {
   fail: { label: "مرفوض", tone: "bad" },
 };
 export const QC_ITEMS = ["الأبعاد والقياسات", "اللحام", "الاستقامة والتشطيب", "الصبغ", "العدد والكمية", "التغليف والتعليم"];
+
+// ---------- الصناديق والصكوك ----------
+export const ACCOUNT_KIND: Record<string, string> = { cash: "صندوق", bank: "حساب مصرفي" };
+export const CHEQUE_DIR: Record<string, string> = { in: "وارد (من زبون)", out: "صادر (لمورد)" };
+export const CHEQUE_STATUS: Record<string, Opt> = {
+  pending: { label: "بالانتظار", tone: "warn" },
+  deposited: { label: "مودع بالمصرف", tone: "info" },
+  cleared: { label: "انصرف", tone: "ok" },
+  bounced: { label: "راجع", tone: "bad" },
+  cancelled: { label: "ملغي", tone: "mut" },
+};
+
+// ---------- سندات المخزن ----------
+export const VOUCHER_KIND: Record<string, Opt> = {
+  issue: { label: "سند صرف", tone: "warn" },
+  receive: { label: "سند استلام", tone: "ok" },
+  return: { label: "سند إرجاع", tone: "info" },
+  count: { label: "جرد", tone: "mut" },
+};

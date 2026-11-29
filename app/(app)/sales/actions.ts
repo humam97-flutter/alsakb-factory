@@ -241,6 +241,7 @@ export async function savePayment(form: FormData) {
     amount,
     currency: str(form, "currency") ?? "IQD",
     method: str(form, "method") ?? "cash",
+    account_id: str(form, "account_id"),
     note: str(form, "note"),
   });
   if (error) fail(back, dbError(error));
@@ -295,4 +296,31 @@ export async function removeLogo() {
   if (old?.logo_path) await db.storage.from("branding").remove([old.logo_path]);
   revalidatePath("/", "layout");
   redirect("/settings?ok=" + encodeURIComponent("انشال الشعار."));
+}
+
+// ---------- الإشعار الدائن ----------
+export async function saveCreditNote(form: FormData) {
+  const db = await supabase();
+  const back = str(form, "back") ?? "/sales/invoices";
+  const amount = numOrNull(form, "amount");
+  const reason = str(form, "reason");
+  const customer_id = str(form, "customer_id");
+  if (!customer_id || !amount || amount <= 0 || !reason) fail(back, "اكتب المبلغ والسبب.");
+  const { error } = await db.from("credit_notes").insert({
+    customer_id, amount, reason,
+    invoice_id: str(form, "invoice_id"),
+    currency: str(form, "currency") ?? "IQD",
+    day: str(form, "day") ?? undefined,
+  });
+  if (error) fail(back, dbError(error));
+  revalidatePath(back);
+  redirect(back + (back.includes("?") ? "&" : "?") + "ok=" + encodeURIComponent("انسجل الإشعار الدائن."));
+}
+
+export async function deleteCreditNote(form: FormData) {
+  const db = await supabase();
+  const back = str(form, "back") ?? "/sales/invoices";
+  const { error } = await db.from("credit_notes").delete().eq("id", str(form, "id")!);
+  if (error) fail(back, dbError(error));
+  revalidatePath(back);
 }

@@ -182,6 +182,7 @@ export async function saveSupplierPayment(form: FormData) {
     amount,
     currency: str(form, "currency") ?? "IQD",
     method: str(form, "method") ?? "cash",
+    account_id: str(form, "account_id"),
     note: str(form, "note"),
   });
   if (error) fail(back, dbError(error));
