@@ -12,7 +12,7 @@ export default async function StockPage({ searchParams }: PageProps) {
   const edit = can.stock(me.role);
   const db = await supabase();
   let mq = db.from("materials").select("*").order("name");
-  if (q) mq = mq.or(`name.ilike.%${q}%,spec.ilike.%${q}%,kind.ilike.%${q}%`);
+  if (q) mq = mq.or(`name.ilike.%${q}%,spec.ilike.%${q}%,kind.ilike.%${q}%,code.ilike.%${q}%`);
   const [{ data: materials }, { data: moves }] = await Promise.all([
     mq,
     db
@@ -29,12 +29,12 @@ export default async function StockPage({ searchParams }: PageProps) {
       <Alert error={error} ok={ok} />
       <form className="bar" method="get">
         <h2>المخزن</h2>
-        <input name="q" type="search" placeholder="بحث بالاسم أو القياس" defaultValue={q} aria-label="بحث" />
+        <input name="q" type="search" placeholder="بحث بالرمز أو الاسم أو القياس" defaultValue={q} aria-label="بحث" />
         {edit && (
           <>
-            <Link className="btn ghost" href="/stock/move?kind=issue">صرف</Link>
-            <Link className="btn ghost" href="/stock/move?kind=receive">استلام</Link>
-            <Link className="btn ghost" href="/stock/move?kind=adjust">جرد</Link>
+            <Link className="btn ghost" href="/stock/vouchers/new?kind=issue">سند صرف</Link>
+            <Link className="btn ghost" href="/stock/vouchers/new?kind=receive">سند استلام</Link>
+            <Link className="btn ghost" href="/stock/vouchers/new?kind=return">إرجاع</Link>
             <Link className="btn" href="/stock/new">+ مادة</Link>
           </>
         )}
@@ -62,6 +62,7 @@ export default async function StockPage({ searchParams }: PageProps) {
           <table>
             <thead>
               <tr>
+                <th>الرمز</th>
                 <th>المادة</th>
                 <th>النوع</th>
                 <th>القياس</th>
@@ -74,6 +75,7 @@ export default async function StockPage({ searchParams }: PageProps) {
             <tbody>
               {sorted.map((m) => (
                 <tr key={m.id}>
+                  <td className="num">{m.code}</td>
                   <td>{edit ? <Link href={`/stock/${m.id}`}>{m.name}</Link> : m.name}</td>
                   <td>{m.kind}</td>
                   <td>{[m.grade, m.spec].filter(Boolean).join(" · ")}</td>

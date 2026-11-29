@@ -85,3 +85,70 @@ export async function deleteMove(form: FormData) {
   revalidatePath("/stock");
   redirect("/stock?ok=" + encodeURIComponent("حُذفت الحركة وأُعيدت الكمية."));
 }
+
+// ---------- السندات ----------
+// lines = JSON [{material_id, qty, unit_price?}]
+export async function saveVoucher(form: FormData) {
+  const db = await supabase();
+  const kind = str(form, "kind") ?? "issue";
+  const back = kind === "count" ? "/stock/count" : `/stock/vouchers/new?kind=${kind}`;
+  let lines: { material_id: string; qty: number; unit_price?: number | null }[] = [];
+  try {
+    lines = JSON.parse(str(form, "lines") ?? "[]");
+  } catch {
+    fail(back, "بيانات البنود غير صالحة.");
+  }
+  lines = lines.filter((l) => l.material_id && Number.isFinite(Number(l.qty)) && (kind === "count" || Number(l.qty) > 0));
+  if (!lines.length) fail(back, kind === "count" ? "ما كتبت أي عد." : "ضيف مادة وحدة على الأقل.");
+  const { data, error } = await db.rpc("create_stock_voucher", {
+    p_kind: kind,
+    p_day: str(form, "day"),
+    p_order: str(form, "order_id"),
+    p_supplier: str(form, "supplier_id"),
+    p_person: str(form, "person"),
+    p_note: str(form, "note"),
+    p_lines: lines,
+  });
+  if (error) fail(back, dbError(error));
+  revalidatePath("/stock");
+  const order = str(form, "order_id");
+  if (order) revalidatePath(`/orders/${order}`);
+  redirect(`/stock/vouchers/${data}?ok=` + encodeURIComponent(kind === "count" ? "انسجل الجرد." : "انسجل السند."));
+}
+
+export async function deleteVoucher(form: FormData) {
+  const db = await supabase();
+  const id = str(form, "id")!;
+  if (form.get("confirm") !== "yes") fail(`/stock/vouchers/${id}`, "علّم مربع التأكيد قبل الحذف.");
+  const { error } = await db.from("stock_vouchers").delete().eq("id", id);
+  if (error) fail(`/stock/vouchers/${id}`, dbError(error));
+  revalidatePath("/stock");
+  redirect("/stock/vouchers?ok=" + encodeURIComponent("انحذف السند ورجعت الكميات."));
+}
+
+// النواقص ← طلبات شراء (للمواد اللي ما عليها طلب مفتوح)
+export async function requestShortages(form: FormData) {
+  const db = await supabase();
+  const ids = form.getAll("material_id").map(String);
+  if (!ids.length) fail("/stock/report", "اختر مادة وحدة على الأقل.");
+  const [{ data: mats }, { data: openReqs }] = await Promise.all([
+    db.from("materials").select("id, name, spec, unit, qty, min_qty").in("id", ids),
+    db.from("purchase_requests").select("material_id").in("status", ["pending", "approved"]).in("material_id", ids),
+  ]);
+  const has = new Set((openReqs ?? []).map((r) => r.material_id));
+  const rows = (mats ?? [])
+    .filter((m) => !has.has(m.id))
+    .map((m) => ({
+      material_id: m.id,
+      description: [m.name, m.spec].filter(Boolean).join(" "),
+      // نطلب لحد ضعف حد الطلب
+      qty: Math.max(Number(m.min_qty ?? 0) * 2 - Number(m.qty), 1),
+      unit: m.unit,
+      note: "من تقرير النواقص",
+    }));
+  if (!rows.length) fail("/stock/report", "كل المواد المختارة عليها طلب شراء مفتوح.");
+  const { error } = await db.from("purchase_requests").insert(rows);
+  if (error) fail("/stock/report", dbError(error));
+  revalidatePath("/purchases/requests");
+  redirect("/stock/report?ok=" + encodeURIComponent(`انرفع ${rows.length} طلب شراء.`));
+}

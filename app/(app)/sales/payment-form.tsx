@@ -1,3 +1,4 @@
+import { AccountSelect } from "@/components/account-select";
 import { Input, Select } from "@/components/ui";
 import { CURRENCIES, PAY_METHOD, today } from "@/lib/labels";
 import { savePayment } from "./actions";
@@ -34,6 +35,7 @@ export function PaymentForm({
         <Input name="amount" label="المبلغ" type="number" value={amount && amount > 0 ? amount : null} required />
         <Select name="currency" label="العملة" options={CURRENCIES} value={currency} blank={false} />
         <Select name="method" label="طريقة الدفع" options={PAY_METHOD} value="cash" blank={false} />
+        <AccountSelect />
         <Input name="day" label="التاريخ" type="date" value={today()} />
         <Input name="note" label="ملاحظة (رقم الصك أو الحوالة)" full />
       </div>
