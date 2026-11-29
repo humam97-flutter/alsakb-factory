@@ -1,6 +1,9 @@
 // ترتيب القطع على الألواح (Nesting) وحساب الهدر
 // الخوارزمية: MaxRects مع تدوير القطعة 90°، أفضل تطابق للضلع القصير، والقطع الكبيرة أولاً.
 // الدائرة والحلقة تاخذ مربع بقدر قطرها، لكن وزنها يُحسب على مساحتها الحقيقية.
+// وإذا انطت أشكال القطع (من مخطط DXF) نجرب كمان الترتيب بالشكل الحقيقي (nest-shape) وناخذ الأحسن.
+import type { Geom } from "./dxf-import";
+import { ANGLES, basicGeom, cellFor, holeStarts, rasterize, Sheet, type Ang, type ShapeItem } from "./nest-shape";
 
 export type PartShape = "rect" | "circle" | "ring";
 export type Part = {
@@ -28,7 +31,7 @@ export type Plate = {
   parent_id: string | null;
   location?: string | null;
 };
-export type Placed = { part_id: string; name: string; shape: PartShape; x: number; y: number; w: number; h: number; d?: number; inner?: number; rot: boolean };
+export type Placed = { part_id: string; name: string; shape: PartShape; x: number; y: number; w: number; h: number; d?: number; inner?: number; rot: boolean; ang?: Ang };
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Layout = {
   plate: Plate;
@@ -180,6 +183,81 @@ export const groupKey = (grade: string, thickness: number) => `${grade.trim().to
 // الخطة الكاملة: لكل نوع وسمك، نختار كل مرة اللوح اللي يعطي أعلى استغلال (البقايا تدخل بالمنافسة)،
 // وإذا خلصت الألواح نقترح ألواح قياسية للشراء
 type Order = (a: Unit, b: Unit) => number;
+type Packed = { placed: Placed[]; rest: Unit[]; remnants: Rect[] };
+type Packer = (plate: Plate, units: Unit[]) => Packed;
+const SETTINGS = new WeakMap<Packer, CutSettings>();
+const rectPacker = (s: CutSettings): Packer => {
+  const pk: Packer = (pl, units) => {
+    const r = packPlate(pl, units, s);
+    return { placed: r.placed, rest: r.rest, remnants: pickRemnants(pl, r.free, s) };
+  };
+  SETTINGS.set(pk, s);
+  return pk;
+};
+
+// الترتيب بالشكل الحقيقي على شبكة خلايا
+function shapePacker(s: CutSettings, shapes: Record<string, Geom | null | undefined>): Packer {
+  const cache = new Map<string, ShapeItem & { geom: Geom; bw: number; bh: number }>();
+  const itemOf = (p: Part, cell: number) => {
+    const k = `${p.id}|${cell}`;
+    let it = cache.get(k);
+    if (!it) {
+      const [bw, bh] = partBox(p);
+      const geom = shapes[p.id] ?? basicGeom(p.shape, bw, bh, p.inner_mm);
+      const square = Math.abs(bw - bh) < EPS && !shapes[p.id] && p.shape !== "rect";
+      const rasters: ShapeItem["rasters"] = {};
+      // القرص والحلقة ما يفرق تدويرهم
+      for (const a of square ? ([0] as Ang[]) : ANGLES) rasters[a] = rasterize(geom, a, bw, bh, cell, s.kerf);
+      it = { key: p.id, rasters, area: partArea(p), geom, bw, bh };
+      cache.set(k, it);
+    }
+    return it;
+  };
+  const pk: Packer = (pl, units) => {
+    const L = Number(pl.length_mm), W = Number(pl.width_mm);
+    const cell = cellFor(L, W);
+    const sheet = new Sheet(Math.floor((L - 2 * s.edge + s.kerf) / cell), Math.floor((W - 2 * s.edge + s.kerf) / cell), cell);
+    const placed: Placed[] = [];
+    const rest: Unit[] = [];
+    for (const u of units) {
+      const it = itemOf(u.part, cell);
+      const spot = sheet.best(it);
+      if (!spot) {
+        rest.push(u);
+        continue;
+      }
+      const r = it.rasters[spot.ang]!;
+      sheet.put(it, spot.ang, r, spot.cx, spot.cy);
+      sheet.holes.push(...holeStarts(it.geom, spot.ang, it.bw, it.bh, cell, s.kerf, spot.cx, spot.cy));
+      const p = u.part;
+      placed.push({
+        part_id: p.id,
+        name: p.name,
+        shape: p.shape,
+        x: s.edge + spot.cx * cell,
+        y: s.edge + spot.cy * cell,
+        w: r.bw,
+        h: r.bh,
+        ...(p.shape !== "rect" ? { d: Number(p.diameter_mm) } : {}),
+        ...(p.shape === "ring" ? { inner: Number(p.inner_mm) } : {}),
+        rot: spot.ang === 90 || spot.ang === 270,
+        ...(spot.ang ? { ang: spot.ang } : {}),
+      });
+    }
+    // البقايا: الشريط اللي على يمين آخر قطعة، والشريط اللي فوگ القطع
+    const remnants: Rect[] = [];
+    if (sheet.spots.length) {
+      const right = s.edge + Math.max(...sheet.spots.map((p) => p.x + p.w)) * cell;
+      const topY = s.edge + Math.max(...sheet.spots.map((p) => p.y + p.h)) * cell;
+      if (L - right >= s.minRemnant) remnants.push({ x: right, y: 0, w: L - right, h: W });
+      const tw = remnants.length ? right : L;
+      if (W - topY >= s.minRemnant && tw >= s.minRemnant) remnants.push({ x: 0, y: topY, w: tw, h: W - topY });
+    }
+    return { placed, rest, remnants };
+  };
+  SETTINGS.set(pk, s);
+  return pk;
+}
 const ORDERS: Order[] = [
   (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.area - a.area, // الضلع الأطول أولاً
   (a, b) => b.area - a.area, // المساحة الأكبر أولاً
@@ -188,11 +266,19 @@ const ORDERS: Order[] = [
 type Result = { layouts: Layout[]; unplaced: { part: Part; qty: number }[] };
 
 // نجرب أكثر من ترتيب ونختار اللي يعطي أقل ألواح جديدة ثم أقل هدر
-export function nest(parts: Part[], plates: Plate[], s: CutSettings): Result {
+// shapes: شكل كل قطعة (حسب id) إذا عندنا رسمها، فنجرب الترتيب بالشكل الحقيقي كمان
+export function nest(parts: Part[], plates: Plate[], s: CutSettings, shapes?: Record<string, Geom | null | undefined>): Result {
   let best: Result | null = null;
   let bestKey: number[] = [];
-  for (const o of ORDERS) {
-    const r = nestOnce(parts, plates, s, o);
+  const runs: [Order, Packer][] = ORDERS.map((o) => [o, rectPacker(s)]);
+  // الشغلات الضخمة جداً تبقى على الترتيب المستطيلي حتى ما يطول الحساب
+  const units = parts.reduce((a, p) => a + Math.max(0, p.qty), 0);
+  if (shapes && units <= 1500 && parts.some((p) => shapes[p.id] || p.shape !== "rect")) {
+    const sp = shapePacker(s, shapes);
+    runs.push([ORDERS[1], sp], [ORDERS[0], sp]);
+  }
+  for (const [o, pk] of runs) {
+    const r = nestOnce(parts, plates, o, pk);
     const key = [
       r.unplaced.reduce((a, u) => a + u.qty, 0),
       r.layouts.filter((l) => l.virtual).length,
@@ -208,7 +294,8 @@ export function nest(parts: Part[], plates: Plate[], s: CutSettings): Result {
   return best!;
 }
 
-function nestOnce(parts: Part[], plates: Plate[], s: CutSettings, order: Order): Result {
+function nestOnce(parts: Part[], plates: Plate[], order: Order, pack: Packer): Result {
+  const s = SETTINGS.get(pack)!;
   const byId = new Map(parts.map((p) => [p.id, p]));
   const groups = new Map<string, Unit[]>();
   for (const p of parts) {
@@ -228,13 +315,15 @@ function nestOnce(parts: Part[], plates: Plate[], s: CutSettings, order: Order):
     let pool = plates.filter((pl) => groupKey(pl.grade, pl.thickness) === k);
     const sample = all[0].part;
     while (units.length) {
-      let best: { pl: Plate; r: ReturnType<typeof packPlate>; score: number; virtual: boolean } | null = null;
+      let best: { pl: Plate; r: Packed; score: number; virtual: boolean } | null = null;
       const tryPlate = (pl: Plate, virtual: boolean) => {
-        const r = packPlate(pl, units, s);
+        const r = pack(pl, units);
         if (!r.placed.length) return;
         const used = r.placed.reduce((a, p) => a + partArea(byId.get(p.part_id)!), 0);
         // البقايا تاخذ أفضلية بسيطة حتى تنستهلك قبل الألواح الكاملة
-        const score = (used / (Number(pl.length_mm) * Number(pl.width_mm))) * (pl.parent_id ? 1.1 : 1);
+        let score = (used / (Number(pl.length_mm) * Number(pl.width_mm))) * (pl.parent_id ? 1.1 : 1);
+        // لوح الشراء اللي يشيل كل الباقي أحسن من لوح أصغر يخلي قطع للوح ثاني
+        if (virtual && !r.rest.length) score += 1;
         if (!best || score > best.score + EPS) best = { pl, r, score, virtual };
       };
       for (const pl of pool) tryPlate(pl, false);
@@ -251,9 +340,9 @@ function nestOnce(parts: Part[], plates: Plate[], s: CutSettings, order: Order):
         for (const u of units) unplaced.set(u.part.id, (unplaced.get(u.part.id) ?? 0) + 1);
         break;
       }
-      const b = best as { pl: Plate; r: ReturnType<typeof packPlate>; score: number; virtual: boolean };
+      const b = best as { pl: Plate; r: Packed; score: number; virtual: boolean };
       if (b.virtual) vSerial++;
-      layouts.push(summarize(b.pl, b.r.placed, pickRemnants(b.pl, b.r.free, s), byId, b.virtual));
+      layouts.push(summarize(b.pl, b.r.placed, b.r.remnants, byId, b.virtual));
       units = b.r.rest;
       pool = pool.filter((p) => p.id !== b.pl.id);
     }

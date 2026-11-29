@@ -412,11 +412,19 @@ export function extractParts(m: DxfModel, ignore: Set<number>): ImportedPart[] {
 }
 
 // تدوير الشكل 90 درجة بنفس طريقة الترتيب على اللوح: (x, y) ← (y, w - x)
-export function placeGeom(g: Geom, w: number, rot: boolean, dx: number, dy: number): Geom {
-  const t = (p: Pt): Pt => (rot ? [dx + p[1], dy + (w - p[0])] : [dx + p[0], dy + p[1]]);
+// الشكل بمكانه على اللوح: التدوير (0، 90، 180، 270) ثم الإزاحة
+// p.w و p.h هي أبعاد القطعة بعد التدوير
+export function placeGeom(g: Geom, p: { x: number; y: number; w: number; h: number; rot: boolean; ang?: number }): Geom {
+  const ang = p.ang ?? (p.rot ? 90 : 0);
+  const w = p.rot ? p.h : p.w, h = p.rot ? p.w : p.h; // الأبعاد الأصلية
+  const r = (q: Pt): Pt => (ang === 90 ? [q[1], w - q[0]] : ang === 180 ? [w - q[0], h - q[1]] : ang === 270 ? [h - q[1], q[0]] : q);
+  const t = (q: Pt): Pt => {
+    const [x, y] = r(q);
+    return [p.x + x, p.y + y];
+  };
   return {
     outer: g.outer.map(t),
-    holes: g.holes.map((h) => (h.kind === "circle" ? { ...h, cx: t([h.cx, h.cy])[0], cy: t([h.cx, h.cy])[1] } : { kind: "poly", pts: h.pts.map(t) })),
+    holes: g.holes.map((hl) => (hl.kind === "circle" ? { ...hl, cx: t([hl.cx, hl.cy])[0], cy: t([hl.cx, hl.cy])[1] } : { kind: "poly", pts: hl.pts.map(t) })),
     circle: g.circle,
   };
 }
