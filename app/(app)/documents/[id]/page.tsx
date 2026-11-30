@@ -5,7 +5,10 @@ import { can, requireRole } from "@/lib/auth";
 import { DOC_KIND, DOC_STATUS, fileSize, money, today } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
 import { Upload } from "@/components/upload";
+import { getBrand } from "@/lib/brand";
+import { blanks, fillLetter } from "@/lib/letters";
 import { addFiles, deleteFile, setDocumentStatus } from "../actions";
+import { Letter, letterCtx } from "../letter";
 
 export default async function DocumentPage({ params, searchParams }: IdPageProps) {
   await requireRole(can.docs);
@@ -22,6 +25,9 @@ export default async function DocumentPage({ params, searchParams }: IdPageProps
     db.from("documents").select("id, ref_no, doc_date, subject, kind").eq("reply_to", id).order("doc_date"),
   ]);
   if (!d) notFound();
+  const brand = d.body ? await getBrand() : null;
+  const lc = brand ? letterCtx(d, brand) : {};
+  const missing = brand ? blanks(...[d.to_line, d.subject, d.body, d.cc].map((x) => fillLetter(x, lc))) : [];
   const parent = d.parent as { id: string; ref_no: string; subject: string } | null;
   const order = d.order as { id: string; no: number; product: string } | null;
   const t = today();
@@ -47,6 +53,7 @@ export default async function DocumentPage({ params, searchParams }: IdPageProps
         <h2>{d.subject}</h2>
         <Pill map={DOC_KIND} value={d.kind} />
         <Link className="btn ghost" href={`/documents/${d.id}/edit`}>تعديل</Link>
+        {d.body && <Link className="btn" href={`/documents/${d.id}/print`}>طباعة الكتاب</Link>}
         {d.kind === "incoming" && (
           <Link className="btn ghost" href={`/documents/new?kind=outgoing&reply_to=${d.id}`}>+ كتاب رد</Link>
         )}
@@ -75,6 +82,20 @@ export default async function DocumentPage({ params, searchParams }: IdPageProps
         <div className="panel" style={{ marginTop: 10, whiteSpace: "pre-wrap" }}>
           {d.summary}
         </div>
+      )}
+
+      {brand && (
+        <>
+          <h3 className="sec">نص الكتاب</h3>
+          {missing.length > 0 && (
+            <div className="alert">
+              بالكتاب فراغات ما انملت: {missing.map((m) => `[${m}]`).join("، ")}. <Link href={`/documents/${d.id}/edit`}>كمّلها من التعديل</Link> قبل الطباعة.
+            </div>
+          )}
+          <div className="paper letter-preview">
+            <Letter d={d} brand={brand} />
+          </div>
+        </>
       )}
 
       <h3 className="sec">الملفات</h3>
