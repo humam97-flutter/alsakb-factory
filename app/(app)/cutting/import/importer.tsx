@@ -78,6 +78,7 @@ export function Importer(props: {
   }, [dParts, dSets, job, useStock, machine, dPrice, props]);
 
   const geoms = useMemo(() => Object.fromEntries(parts.filter((p) => p.shape === "poly" || p.holes > (p.shape === "ring" ? 1 : 0)).map((p) => [p.key, p.geom])), [parts]);
+  const [showPath, setShowPath] = useState(false);
   const edit = (key: string, patch: Partial<DrawPart>) => setEdits((e) => ({ ...e, [key]: { ...e[key], ...patch } }));
 
   async function load(f: File | undefined) {
@@ -211,14 +212,17 @@ export function Importer(props: {
           <div className="kpis">
             <div className="kpi"><span>الألواح</span><b className="num">{res.totals.sheets}</b><span className="meta">{res.totals.buy ? `${res.totals.buy} شراء، ${res.totals.sheets - res.totals.buy} من المخزن` : "كلها من المخزن"}</span></div>
             <div className="kpi"><span>الاستغلال</span><b className="num">{(res.totals.yield * 100).toFixed(1)}%</b><span className="meta">{`هدر ${n0(res.totals.scrapKg)} كغم · بقايا ${n0(res.totals.remnantKg)} كغم`}</span></div>
-            <div className="kpi"><span>وقت القص</span><b className="num">{n1(res.totals.cutHours)} ساعة</b><span className="meta">{`${n1(res.totals.cutLen / 1000)} م قص · ${n0(res.totals.pierces)} ثقب`}</span></div>
+            <div className="kpi"><span>وقت القص</span><b className="num">{n1(res.totals.cutHours)} ساعة</b><span className="meta">{`${n1(res.totals.cutLen / 1000)} م قص · ${n0(res.totals.pierces)} ثقب`}{res.totals.commonLen > 0 ? ` · وفّرنا ${n1(res.totals.commonLen / 1000)} م بالحافة المشتركة` : ""}</span></div>
             <div className="kpi"><span>مدة الشغل</span><b className="num">{res.totals.days} يوم</b><span className="meta">{`${n0(res.totals.hours)} ساعة عمل`}</span></div>
             {props.finance && <div className="kpi"><span>السعر المقترح</span><b className="num">{n0(res.totals.price)}</b><span className="meta">{`الكلفة ${n0(res.totals.cost)} دينار`}</span></div>}
           </div>
 
           {res.unplaced.length > 0 && <div className="alert">قطع أكبر من الألواح القياسية: {res.unplaced.map((u) => `${u.part.name} (${u.qty})`).join("، ")}. ضيف قياس لوح أكبر من إعدادات القص أو قسّم القطعة.</div>}
 
-          <h3 className="sec">ترتيب القطع على الألواح</h3>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <h3 className="sec">ترتيب القطع على الألواح</h3>
+            <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={showPath} onChange={(e) => setShowPath(e.target.checked)} /> عرض مسار القص</label>
+          </div>
           <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(420px, 100%), 1fr))", marginBottom: 14 }}>
             {res.layouts.slice(0, 12).map((l, i) => (
               <div className="nest-card" key={i}>
@@ -226,7 +230,7 @@ export function Importer(props: {
                   <h3>{l.virtual ? "لوح جديد (شراء)" : `لوح #${l.plate.serial}`} · {l.plate.grade} · {Number(l.plate.thickness)} ملم · <bdi className="num ltr">{Number(l.plate.length_mm)}×{Number(l.plate.width_mm)}</bdi></h3>
                   <span className="meta num">{(l.yield * 100).toFixed(1)}%</span>
                 </div>
-                <NestSvg L={Number(l.plate.length_mm)} W={Number(l.plate.width_mm)} placed={l.placed} remnants={l.remnants} edge={props.settings.edge} geoms={geoms} />
+                <NestSvg L={Number(l.plate.length_mm)} W={Number(l.plate.width_mm)} placed={l.placed} remnants={l.remnants} edge={props.settings.edge} geoms={geoms} path={showPath ? res.paths[i] : null} />
                 <div style={{ marginTop: 6 }}><YieldBar parts={l.parts_kg} remnant={l.remnant_kg} scrap={l.scrap_kg} /></div>
               </div>
             ))}

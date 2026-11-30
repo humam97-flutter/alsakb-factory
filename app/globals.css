@@ -284,6 +284,11 @@ img.mark { border-radius: 9px; object-fit: contain; background: #fff; flex: none
 .nest-hole { fill: var(--chip); stroke: var(--c); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .nest-rem { stroke: var(--ok); stroke-width: 1; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
 .nest-t { fill: var(--ink); font-family: var(--f-body); }
+.nest-rapid { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 4; opacity: .45; vector-effect: non-scaling-stroke; }
+.nest-lead { stroke: var(--bad); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.nest-pierce { fill: var(--bad); }
+.nest-common { stroke: var(--warn); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.nest-order { fill: var(--bad); font-family: var(--f-body); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .nest-t.rem { fill: var(--ok); font-weight: 600; }
 .nest-dim { fill: var(--muted); font-family: var(--f-num); }
 .nest-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
