@@ -99,6 +99,31 @@ create table if not exists stores (
   created_at timestamptz not null default now()
 );
 create unique index if not exists stores_default on stores (is_default) where is_default;
+
+-- إذا انطبقت النسخة الأولى من هذا الملف (مخزن المعمل + مخزن المواد الاستهلاكية): نحولها للترتيب الجديد
+-- المخزن الرئيسي صار للمواد الاستهلاكية، فمواد المخزن الاستهلاكي القديم تنتقل له، والمخزن القديم يصير مخزن الأدوات والأصول
+alter table stores drop constraint if exists stores_kind_check;
+do $$
+declare
+  m uuid;
+begin
+  if exists (select 1 from stores where kind = 'consumable') then
+    select id into m from stores where kind = 'main' order by is_default desc limit 1;
+    if m is not null then
+      update materials set store_id = m where store_id in (select id from stores where kind = 'consumable');
+      if to_regclass('public.stock_vouchers') is not null and exists (select 1 from information_schema.columns where table_name = 'stock_vouchers' and column_name = 'store_id') then
+        update stock_vouchers set store_id = m where store_id in (select id from stores where kind = 'consumable');
+      end if;
+      if to_regclass('public.material_requests') is not null then
+        update material_requests set store_id = m where store_id in (select id from stores where kind = 'consumable');
+      end if;
+    end if;
+    update stores set kind = 'tools', name = 'مخزن الأدوات والأصول' where kind = 'consumable' and name = 'مخزن المواد الاستهلاكية';
+    update stores set kind = 'tools' where kind = 'consumable';
+  end if;
+  update stores set name = 'المخزن الرئيسي (المواد الاستهلاكية)' where kind = 'main' and name = 'مخزن المعمل';
+end $$;
+alter table stores add constraint stores_kind_check check (kind in ('main', 'tools'));
 insert into stores (name, kind, is_default)
 select 'المخزن الرئيسي (المواد الاستهلاكية)', 'main', true where not exists (select 1 from stores where kind = 'main');
 insert into stores (name, kind)
