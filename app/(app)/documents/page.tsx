@@ -62,6 +62,7 @@ export default async function DocumentsPage({ searchParams }: PageProps) {
         </select>
         <button className="btn ghost" type="submit">عرض</button>
         <Link className="btn" href={`/documents/new${kind ? "?kind=" + kind : ""}`}>+ مستند</Link>
+        <Link className="btn ghost" href="/documents/templates">+ كتاب من نموذج</Link>
         <a className="btn ghost sm" href="/export/documents">Excel</a>
       </form>
 

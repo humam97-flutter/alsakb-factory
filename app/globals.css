@@ -395,3 +395,22 @@ details > summary.btn::-webkit-details-marker { display: none; }
 .kind-card { display: flex; flex-direction: column; gap: 6px; }
 .kind-card > b { font-size: 18px; }
 .kind-card .meta { flex: 1; margin: 0; }
+
+/* الكتب الرسمية */
+textarea.letter-text { font-size: 15px; line-height: 1.9; min-height: 320px; }
+.tpl-snip { white-space: pre-wrap; max-height: 5.2em; overflow: hidden; }
+.letter { font-size: 15.5px; line-height: 2; color: #111; }
+.letter-meta { display: flex; justify-content: space-between; margin: 4px 0 18px; font-size: 14px; }
+.letter-to { font-weight: 700; margin: 0 0 6px; }
+.letter-subject { text-align: center; font-weight: 700; margin: 10px 0 16px; text-decoration: underline; text-underline-offset: 6px; }
+.letter-body { white-space: pre-wrap; text-align: justify; min-height: 220px; }
+.letter-sign { margin-top: 40px; margin-inline-start: auto; width: max-content; min-width: 220px; text-align: center; }
+.letter-sign b { display: block; margin-top: 46px; }
+.letter-cc { margin-top: 36px; font-size: 13px; }
+.letter-cc ul { margin: 2px 0 0; padding-inline-start: 18px; }
+.blank { background: #fff3c4; border-radius: 3px; padding: 0 2px; }
+@media print { .blank { background: none; } }
+.letter-box { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.letter-box > summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
+.letter-preview { margin-bottom: 6px; }
+mark.blank { color: inherit; }

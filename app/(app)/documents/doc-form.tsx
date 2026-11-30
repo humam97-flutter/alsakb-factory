@@ -45,6 +45,26 @@ export function DocForm({
         <Select name="currency" label="العملة" options={CURRENCIES} value={v("currency") ?? "IQD"} blank={false} />
         <TextArea name="summary" label="الخلاصة أو الملاحظات" value={v("summary")} />
       </div>
+      {v("template_key") && <input type="hidden" name="template_key" value={v("template_key")} />}
+      <details className="letter-box" open={!!(v("body") || v("to_line"))}>
+        <summary>نص الكتاب (للكتب الصادرة اللي تنطبع من البرنامج)</summary>
+        <div className="fields">
+          <Input name="to_line" label="إلى" value={v("to_line")} full />
+          <label className="full">
+            نص الكتاب
+            <textarea name="body" defaultValue={v("body") ?? ""} rows={16} className="letter-text" />
+          </label>
+          <label className="full">
+            نسخة منه إلى (كل جهة بسطر)
+            <textarea name="cc" defaultValue={v("cc") ?? ""} rows={3} />
+          </label>
+          <Input name="signer" label="اسم الموقّع" value={v("signer")} />
+          <Input name="signer_title" label="صفته" value={v("signer_title")} />
+        </div>
+        <p className="meta">
+          الكلمات بين قوسين مثل <b>[اسم العامل]</b> فراغات لازم تبدلها بالمعلومة. [الرقم] و[التاريخ] و[الجهة] و[الموضوع] و[المبلغ] و[اسم المعمل] و[المدير] تنملي وحدها بالطباعة.
+        </p>
+      </details>
       <div className="actions">
         <button className="btn" type="submit">حفظ</button>
         <Link className="btn ghost" href={d ? `/documents/${d.id}` : "/documents"}>إلغاء</Link>

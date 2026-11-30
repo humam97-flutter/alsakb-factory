@@ -29,6 +29,12 @@ export async function saveDocument(form: FormData) {
     currency: str(form, "currency") ?? "IQD",
     reply_to: str(form, "reply_to"),
     order_id: str(form, "order_id"),
+    to_line: str(form, "to_line"),
+    body: str(form, "body"),
+    cc: str(form, "cc"),
+    signer: str(form, "signer"),
+    signer_title: str(form, "signer_title"),
+    ...(id ? {} : { template_key: str(form, "template_key") }),
   };
   const res = id
     ? await db.from("documents").update(row).eq("id", id).select("id").single()
@@ -37,7 +43,8 @@ export async function saveDocument(form: FormData) {
   // الرد على كتاب وارد يخلّيه «منجز»
   if (!id && row.reply_to) await db.from("documents").update({ status: "done" }).eq("id", row.reply_to).eq("status", "pending");
   revalidatePath("/documents");
-  redirect(`/documents/${res.data.id}${id ? "" : "?ok=" + encodeURIComponent("انحفظ. هسه ارفع صورة الكتاب أو ملفه.")}`);
+  const okMsg = row.body ? "انحفظ الكتاب. راجع الفراغات واطبعه." : "انحفظ. هسه ارفع صورة الكتاب أو ملفه.";
+  redirect(`/documents/${res.data.id}${id ? "" : "?ok=" + encodeURIComponent(okMsg)}`);
 }
 
 export async function deleteDocument(form: FormData) {
