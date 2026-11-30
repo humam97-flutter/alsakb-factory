@@ -75,6 +75,14 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
       out.push({ level: i.due_date! < t ? "bad" : "warn", group: "تسديد الموردين", text: `${s.name} #${i.no}: ${money(bal.get(i.id), i.currency)} موعده ${i.due_date}`, href: `/purchases/invoices/${i.id}` });
     }
   }
+  // طلبات مواد تنتظر أمين المخزن
+  if (can.stock(r)) {
+    const { data: mr } = await db.from("material_requests").select("id, no, needed_by").eq("status", "pending");
+    for (const x of mr ?? []) {
+      const late = x.needed_by && x.needed_by <= t;
+      out.push({ level: late ? "bad" : "warn", group: "طلبات المواد", text: `طلب مواد #${x.no} ينتظر موافقتك${x.needed_by ? ` (مطلوب قبل ${x.needed_by})` : ""}`, href: `/stock/requests/${x.id}` });
+    }
+  }
   // صكوك تستحق خلال 3 أيام أو فات موعدها، وصكوك راجعة
   if (can.finance(r)) {
     const { data: cq } = await db.from("cheques").select("id, direction, no, amount, currency, due_date, status, customer:customers(name), supplier:suppliers(name)")

@@ -8,7 +8,7 @@ export default async function VouchersPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const me = await getMe();
   const db = await supabase();
-  let q = db.from("stock_vouchers").select("id, no, kind, day, person, note, order:work_orders(id, no, product), supplier:suppliers(name), moves:stock_moves(count)").order("no", { ascending: false }).limit(200);
+  let q = db.from("stock_vouchers").select("id, no, kind, day, person, note, order:work_orders(id, no, product), supplier:suppliers(name), store:stores(name), moves:stock_moves(count)").order("no", { ascending: false }).limit(200);
   if (sp.kind && VOUCHER_KIND[sp.kind]) q = q.eq("kind", sp.kind);
   const { data, error } = await q;
   if (error) return <div className="alert">شغّل ملف قاعدة البيانات 0020 بالأول. ({error.message})</div>;
@@ -34,7 +34,7 @@ export default async function VouchersPage({ searchParams }: PageProps) {
       ) : (
         <div className="tbl">
           <table>
-            <thead><tr><th>رقم</th><th>النوع</th><th>التاريخ</th><th>أمر العمل / المورد</th><th>الشخص</th><th className="n">البنود</th><th>ملاحظة</th></tr></thead>
+            <thead><tr><th>رقم</th><th>النوع</th><th>التاريخ</th><th>المخزن</th><th>أمر العمل / المورد</th><th>الشخص</th><th className="n">البنود</th><th>ملاحظة</th></tr></thead>
             <tbody>
               {data.map((v) => {
                 const o = v.order as unknown as { id: string; no: number; product: string } | null;
@@ -45,6 +45,7 @@ export default async function VouchersPage({ searchParams }: PageProps) {
                     <td className="num"><Link href={`/stock/vouchers/${v.id}`}>#{v.no}</Link></td>
                     <td><Pill map={VOUCHER_KIND} value={v.kind} /></td>
                     <td className="num">{v.day}</td>
+                    <td>{(v.store as unknown as { name: string } | null)?.name}</td>
                     <td>{o ? <Link href={`/orders/${o.id}`}>#{o.no} · {o.product}</Link> : s?.name ?? "—"}</td>
                     <td>{v.person}</td>
                     <td className="n num">{cnt}</td>

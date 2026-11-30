@@ -65,6 +65,11 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
             تعديل
           </Link>
         )}
+        {!can.stock(me.role) && (
+          <Link className="btn ghost" href={`/stock/requests/new?order=${o.id}`}>
+            طلب مواد لهذا الأمر
+          </Link>
+        )}
         {can.stock(me.role) && (
           <>
             <Link className="btn ghost" href={`/stock/vouchers/new?kind=issue&order=${o.id}`}>

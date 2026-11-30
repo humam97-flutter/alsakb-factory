@@ -7,6 +7,7 @@ export default function StockLayout({ children }: { children: React.ReactNode })
         <Nav
           items={[
             { href: "/stock", label: "المواد" },
+            { href: "/stock/requests", label: "طلبات المواد" },
             { href: "/stock/vouchers", label: "السندات" },
             { href: "/stock/count", label: "الجرد" },
             { href: "/stock/report", label: "القيمة والنواقص" },

@@ -22,6 +22,7 @@ export async function saveMaterial(form: FormData) {
     currency: str(form, "currency") ?? "IQD",
     location: str(form, "location"),
     notes: str(form, "notes"),
+    ...(str(form, "store_id") ? { store_id: str(form, "store_id") } : {}),
   };
   if (id) {
     const { error } = await db.from("materials").update(row).eq("id", id);
@@ -110,6 +111,8 @@ export async function saveVoucher(form: FormData) {
     p_lines: lines,
   });
   if (error) fail(back, dbError(error));
+  const store = str(form, "store_id");
+  if (store) await db.from("stock_vouchers").update({ store_id: store }).eq("id", data);
   revalidatePath("/stock");
   const order = str(form, "order_id");
   if (order) revalidatePath(`/orders/${order}`);

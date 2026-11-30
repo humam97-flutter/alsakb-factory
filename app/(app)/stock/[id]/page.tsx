@@ -4,6 +4,7 @@ import { Alert, Pill, type IdPageProps } from "@/components/ui";
 import { money, MOVE, num } from "@/lib/labels";
 import { can, requireRole } from "@/lib/auth";
 import { supabase } from "@/lib/supabase/server";
+import { getStores } from "@/lib/stores";
 import { deleteMaterial } from "../actions";
 import { MaterialForm } from "../material-form";
 
@@ -36,7 +37,7 @@ export default async function EditMaterialPage({ params, searchParams }: IdPageP
         <Link className="btn ghost sm" href={`/stock/vouchers/new?kind=receive`}>سند استلام</Link>
       </div>
       <Alert error={error} />
-      <MaterialForm m={m} />
+      <MaterialForm m={m} stores={await getStores()} />
       <h3 className="sec">كارت الصنف</h3>
       {!card.length ? (
         <div className="empty">ماكو حركات على هذي المادة.</div>

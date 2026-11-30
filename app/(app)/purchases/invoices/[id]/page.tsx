@@ -5,6 +5,7 @@ import { can, requireRole } from "@/lib/auth";
 import { money, num, PAY_METHOD } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
 import { addPurchaseLine, deletePurchase, deletePurchaseLine, deleteSupplierPayment, receivePurchase } from "../../actions";
+import { assetFromLine } from "../../../assets/actions";
 import { SupplierPayForm } from "../../supplier-pay-form";
 import { PurchaseHeadForm } from "../head-form";
 
@@ -52,7 +53,19 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
               <tr key={l.id}>
                 <td className="num">{i + 1}</td>
                 <td style={{ whiteSpace: "normal", minWidth: 180 }}>{l.description}</td>
-                <td>{l.material_id ? <span className="pill tone-info">مادة</span> : <span className="meta">مصروف</span>}</td>
+                <td>
+                  {l.material_id ? (
+                    <span className="pill tone-info">مادة</span>
+                  ) : l.asset_id ? (
+                    <Link className="pill tone-ok" href={`/assets/${l.asset_id}`}>أصل</Link>
+                  ) : (
+                    <form action={assetFromLine} className="row" style={{ gap: 6 }}>
+                      <input type="hidden" name="line_id" value={l.id} />
+                      <span className="meta">مصروف</span>
+                      <button className="btn ghost sm" type="submit" title="إذا هذا البند ماكنة أو معدات أو أي شي يبقى سنين">← أصل</button>
+                    </form>
+                  )}
+                </td>
                 <td className="n num">{num(l.qty)} {l.unit}</td>
                 <td className="n num">{money(l.unit_price, inv.currency)}</td>
                 <td className="n num">{money(Number(l.qty) * Number(l.unit_price), inv.currency)}</td>
@@ -84,7 +97,7 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
           <label className="full">
             مادة من المخزن (تدخل المخزن ويتحدث سعرها)
             <select name="material_id" defaultValue="">
-              <option value="">— مصروف أو خدمة (نقل، قص، صيانة...) —</option>
+              <option value="">— مصروف أو خدمة أو أصل (نقل، صيانة، ماكنة...) —</option>
               {(materials ?? []).map((m) => (
                 <option key={m.id} value={m.id}>{m.name}{m.spec ? ` · ${m.spec}` : ""} ({m.unit}، آخر سعر {money(m.unit_price, m.currency)})</option>
               ))}
