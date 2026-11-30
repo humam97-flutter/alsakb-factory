@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { Alert, Pill, type PageProps } from "@/components/ui";
 import { can, getMe } from "@/lib/auth";
-import { money, MOVE, num } from "@/lib/labels";
+import { ASSET_CATEGORY, ASSET_STATUS, money, MOVE, num } from "@/lib/labels";
 import { waLink } from "@/lib/share";
+import { getStores } from "@/lib/stores";
 import { supabase } from "@/lib/supabase/server";
 import { deleteMove } from "./actions";
 
 export default async function StockPage({ searchParams }: PageProps) {
-  const { q, error, ok } = await searchParams;
+  const { q, error, ok, store } = await searchParams;
+  const stores = await getStores();
+  const storeName = new Map(stores.map((s) => [s.id, s.name]));
   const me = await getMe();
   const edit = can.stock(me.role);
   const db = await supabase();
   let mq = db.from("materials").select("*").order("name");
-  if (q) mq = mq.or(`name.ilike.%${q}%,spec.ilike.%${q}%,kind.ilike.%${q}%`);
+  if (store && storeName.has(store)) mq = mq.eq("store_id", store);
+  if (q) mq = mq.or(`name.ilike.%${q}%,spec.ilike.%${q}%,kind.ilike.%${q}%,code.ilike.%${q}%`);
   const [{ data: materials }, { data: moves }] = await Promise.all([
     mq,
     db
@@ -21,6 +25,11 @@ export default async function StockPage({ searchParams }: PageProps) {
       .order("created_at", { ascending: false })
       .limit(50),
   ]);
+  // مخزن الأدوات: نعرض بيه الأصول (العدد والمعدات) المحفوظة بيه
+  const cur = stores.find((s) => s.id === store);
+  const { data: assets } = cur?.kind === "tools"
+    ? await db.from("assets").select("id, code, name, category, status, custodian, location, serial_no").eq("store_id", store!).in("status", ["active", "repair"]).order("name")
+    : { data: null };
   const low = (m: { qty: number; min_qty: number | null }) => m.min_qty !== null && Number(m.qty) <= Number(m.min_qty);
   const sorted = [...(materials ?? [])].sort((a, b) => Number(low(b)) - Number(low(a)));
 
@@ -29,15 +38,16 @@ export default async function StockPage({ searchParams }: PageProps) {
       <Alert error={error} ok={ok} />
       <form className="bar" method="get">
         <h2>المخزن</h2>
-        <input name="q" type="search" placeholder="بحث بالاسم أو القياس" defaultValue={q} aria-label="بحث" />
+        <input name="q" type="search" placeholder="بحث بالرمز أو الاسم أو القياس" defaultValue={q} aria-label="بحث" />
         {edit && (
           <>
-            <Link className="btn ghost" href="/stock/move?kind=issue">صرف</Link>
-            <Link className="btn ghost" href="/stock/move?kind=receive">استلام</Link>
-            <Link className="btn ghost" href="/stock/move?kind=adjust">جرد</Link>
-            <Link className="btn" href="/stock/new">+ مادة</Link>
+            <Link className="btn ghost" href="/stock/vouchers/new?kind=issue">سند صرف</Link>
+            <Link className="btn ghost" href="/stock/vouchers/new?kind=receive">سند استلام</Link>
+            <Link className="btn ghost" href="/stock/vouchers/new?kind=return">إرجاع</Link>
+            <Link className="btn" href={`/stock/new${store ? `?store=${store}` : ""}`}>+ مادة</Link>
           </>
         )}
+        {!edit && <Link className="btn" href="/stock/requests/new">+ طلب مواد</Link>}
         <a className="btn ghost sm" href="/export/stock">Excel</a>
         <a className="btn ghost sm" href="/export/moves">Excel الحركات</a>
         {sorted.some(low) && (
@@ -55,6 +65,14 @@ export default async function StockPage({ searchParams }: PageProps) {
           </a>
         )}
       </form>
+      {stores.length > 1 && (
+        <div className="row" style={{ gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+          <Link className={`btn sm ${!store ? "" : "ghost"}`} href={`/stock${q ? `?q=${encodeURIComponent(q)}` : ""}`}>كل المخازن</Link>
+          {stores.map((s) => (
+            <Link key={s.id} className={`btn sm ${store === s.id ? "" : "ghost"}`} href={`/stock?store=${s.id}${q ? `&q=${encodeURIComponent(q)}` : ""}`}>{s.name}</Link>
+          ))}
+        </div>
+      )}
       {!sorted.length ? (
         <div className="empty">لا توجد مواد مسجلة.{edit && " اضغط «+ مادة» لإضافة أول مادة مع رصيدها الحالي."}</div>
       ) : (
@@ -62,8 +80,10 @@ export default async function StockPage({ searchParams }: PageProps) {
           <table>
             <thead>
               <tr>
+                <th>الرمز</th>
                 <th>المادة</th>
                 <th>النوع</th>
+                {!store && stores.length > 1 && <th>المخزن</th>}
                 <th>القياس</th>
                 <th className="n">الرصيد</th>
                 <th className="n">حد الطلب</th>
@@ -74,8 +94,10 @@ export default async function StockPage({ searchParams }: PageProps) {
             <tbody>
               {sorted.map((m) => (
                 <tr key={m.id}>
+                  <td className="num">{m.code}</td>
                   <td>{edit ? <Link href={`/stock/${m.id}`}>{m.name}</Link> : m.name}</td>
                   <td>{m.kind}</td>
+                  {!store && stores.length > 1 && <td>{storeName.get(m.store_id)}</td>}
                   <td>{[m.grade, m.spec].filter(Boolean).join(" · ")}</td>
                   <td className={`n num ${low(m) ? "neg" : ""}`}>
                     {num(m.qty)} {m.unit} {low(m) && <span className="pill tone-bad">اطلب</span>}
@@ -88,6 +110,34 @@ export default async function StockPage({ searchParams }: PageProps) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {cur?.kind === "tools" && (
+        <>
+          <h3 className="sec">الأصول والعدد بهذا المخزن</h3>
+          {!assets?.length ? (
+            <div className="empty">ماكو أصول مربوطة بهذا المخزن. من صفحة الأصول اختار المخزن لكل عدة أو معدة.</div>
+          ) : (
+            <div className="tbl">
+              <table>
+                <thead><tr><th>الرمز</th><th>الأصل</th><th>الصنف</th><th>الرقم التسلسلي</th><th>بعهدة</th><th>المكان</th><th>الحالة</th></tr></thead>
+                <tbody>
+                  {assets.map((a) => (
+                    <tr key={a.id}>
+                      <td className="num">{can.finance(me.role) ? <Link href={`/assets/${a.id}`}>{a.code}</Link> : a.code}</td>
+                      <td>{a.name}</td>
+                      <td>{ASSET_CATEGORY[a.category]}</td>
+                      <td className="num">{a.serial_no}</td>
+                      <td>{a.custodian}</td>
+                      <td>{a.location}</td>
+                      <td><Pill map={ASSET_STATUS} value={a.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
 
       <h3 className="sec">آخر حركات المخزن</h3>

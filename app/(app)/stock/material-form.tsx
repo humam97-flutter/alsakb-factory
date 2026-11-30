@@ -3,12 +3,13 @@ import { Input, Select, TextArea } from "@/components/ui";
 import { CURRENCIES, MATERIAL_KINDS, UNITS } from "@/lib/labels";
 import { saveMaterial } from "./actions";
 
-export function MaterialForm({ m }: { m: Record<string, any> | null }) {
+export function MaterialForm({ m, stores = [], store }: { m: Record<string, any> | null; stores?: { id: string; name: string }[]; store?: string }) {
   return (
     <form action={saveMaterial} className="panel">
       {m && <input type="hidden" name="id" value={m.id} />}
       <div className="fields">
         <Input name="name" label="المادة" value={m?.name} full required />
+        {stores.length > 0 && <Select name="store_id" label="المخزن" options={Object.fromEntries(stores.map((s) => [s.id, s.name]))} value={m?.store_id ?? store ?? stores[0].id} blank={false} />}
         <Select name="kind" label="النوع" options={MATERIAL_KINDS} value={m?.kind} />
         <Input name="grade" label="الرتبة (مثل ST37)" value={m?.grade} />
         <Input name="spec" label="السمك / القياس" value={m?.spec} />

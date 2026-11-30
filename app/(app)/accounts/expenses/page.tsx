@@ -1,3 +1,4 @@
+import { AccountSelect } from "@/components/account-select";
 import { Alert, Input, Select, type PageProps } from "@/components/ui";
 import { CURRENCIES, EXPENSE_CATEGORIES, money, PAY_METHOD, today } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
@@ -37,6 +38,7 @@ export default async function ExpensesPage({ searchParams }: PageProps) {
           <Input name="amount" label="المبلغ" type="number" required />
           <Select name="currency" label="العملة" options={CURRENCIES} value="IQD" blank={false} />
           <Select name="method" label="طريقة الدفع" options={PAY_METHOD} value="cash" blank={false} />
+          <AccountSelect />
           <Input name="day" label="التاريخ" type="date" value={today()} />
           <Input name="note" label="ملاحظة" full />
         </div>

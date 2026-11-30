@@ -19,6 +19,9 @@ export type CutRates = {
   max_t_plasma: number; // أقصى سمك تقصه
   max_t_laser: number;
   efficiency: number; // نسبة الوقت الفعلي (تسارع، زوايا، توقفات)
+  rapid_speed: number; // سرعة التنقل بين القطع بدون قص (ملم/دقيقة)
+  lead_mm: number; // طول خط الدخول (Lead-in)
+  common_line: number; // 1 = القص المشترك للحواف المستقيمة المتلاصقة، 0 = لا
 };
 
 export const DEFAULT_CUT_RATES: CutRates = {
@@ -36,6 +39,9 @@ export const DEFAULT_CUT_RATES: CutRates = {
   max_t_plasma: 32,
   max_t_laser: 20,
   efficiency: 80,
+  rapid_speed: 12000,
+  lead_mm: 5,
+  common_line: 1,
 };
 
 export const CUT_RATE_LABELS: Record<Exclude<keyof CutRates, "machine">, [string, string]> = {
@@ -52,6 +58,9 @@ export const CUT_RATE_LABELS: Record<Exclude<keyof CutRates, "machine">, [string
   max_t_plasma: ["أقصى سمك للبلازما", "ملم"],
   max_t_laser: ["أقصى سمك لليزر", "ملم"],
   efficiency: ["الكفاءة الفعلية للقص", "%"],
+  rapid_speed: ["سرعة التنقل بين القطع", "ملم/دقيقة"],
+  lead_mm: ["طول خط الدخول Lead-in", "ملم"],
+  common_line: ["القص المشترك للحواف المتلاصقة (1 نعم، 0 لا)", ""],
 };
 
 export function mergeCutRates(stored: unknown): CutRates {
@@ -97,16 +106,17 @@ export function machineFor(r: CutRates, t: number): CutMachine {
   return "oxy";
 }
 
-export type CutTime = { machine: CutMachine; speed: number; cutMin: number; pierceMin: number; sheetMin: number; minutes: number; cost: number };
+export type CutTime = { machine: CutMachine; speed: number; cutMin: number; pierceMin: number; sheetMin: number; rapidMin: number; minutes: number; cost: number };
 
-// وقت قص مجموعة قطع بنفس السمك
-export function cutTime(r: CutRates, t: number, cutLenMm: number, pierces: number, sheets: number): CutTime {
+// وقت قص مجموعة قطع بنفس السمك (rapidMm: مسافة التنقل بين القطع بدون قص)
+export function cutTime(r: CutRates, t: number, cutLenMm: number, pierces: number, sheets: number, rapidMm = 0): CutTime {
   const m = machineFor(r, t);
   const speed = speedAt(parseSpeeds(r[`${m}_speed`]), t);
   const eff = Math.max(30, Math.min(100, r.efficiency)) / 100;
   const cutMin = cutLenMm / speed / eff;
   const pierceMin = (pierces * (1 + r[`${m}_pierce_s`] * t)) / 60;
   const sheetMin = sheets * r.sheet_min;
-  const minutes = cutMin + pierceMin + sheetMin;
-  return { machine: m, speed: Math.round(speed), cutMin, pierceMin, sheetMin, minutes, cost: (minutes / 60) * r[`${m}_hour`] };
+  const rapidMin = rapidMm / Math.max(1000, r.rapid_speed || 12000);
+  const minutes = cutMin + pierceMin + sheetMin + rapidMin;
+  return { machine: m, speed: Math.round(speed), cutMin, pierceMin, sheetMin, rapidMin, minutes, cost: (minutes / 60) * r[`${m}_hour`] };
 }

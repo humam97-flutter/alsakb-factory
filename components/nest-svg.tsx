@@ -1,8 +1,9 @@
 import { placeGeom, svgPath, type Geom } from "@/lib/dxf-import";
+import type { CutPath } from "@/lib/cut-path";
 import type { Placed, Rect } from "@/lib/nesting";
 
 // رسم اللوح: القطع، البقايا (مخططة بالأخضر)، والهدر (لون اللوح)
-export function NestSvg({ L, W, placed, remnants, edge = 0, max = 900, geoms }: { L: number; W: number; placed: Placed[]; remnants: Rect[]; edge?: number; max?: number; geoms?: Record<string, Geom | null | undefined> }) {
+export function NestSvg({ L, W, placed, remnants, edge = 0, max = 900, geoms, path }: { L: number; W: number; placed: Placed[]; remnants: Rect[]; edge?: number; max?: number; geoms?: Record<string, Geom | null | undefined>; path?: CutPath | null }) {
   const fs = Math.max(L, W) / 55;
   const ids = [...new Set(placed.map((p) => p.part_id))];
   const tone = (id: string) => `var(--nest-${ids.indexOf(id) % 6})`;
@@ -46,6 +47,7 @@ export function NestSvg({ L, W, placed, remnants, edge = 0, max = 900, geoms }: 
           </g>
         );
       })}
+      {path && <PathLayer path={path} fs={fs} />}
       <text x={L / 2} y={-fs * 0.5} className="nest-dim" fontSize={fs} textAnchor="middle">{L} ملم</text>
     </svg>
   );
@@ -58,6 +60,26 @@ export function GeomShape({ g }: { g: Geom }) {
       <path d={svgPath(g.outer)} className="nest-part" />
       {g.holes.map((h, i) => (h.kind === "circle" ? <circle key={i} cx={h.cx} cy={h.cy} r={h.r} className="nest-hole" /> : <path key={i} d={svgPath(h.pts)} className="nest-hole" />))}
     </>
+  );
+}
+
+// مسار القص فوق الرسم: التنقلات منقطة، خطوط الدخول، الحواف المشتركة، ورقم ترتيب كل قطعة
+function PathLayer({ path, fs }: { path: CutPath; fs: number }) {
+  let n = 0;
+  return (
+    <g className="nest-path" aria-hidden="true">
+      {path.rapids.map(([a, b], i) => <line key={`r${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="nest-rapid" />)}
+      {path.common.map(([a, b], i) => <line key={`c${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="nest-common" />)}
+      {path.contours.map((c, i) => (
+        <g key={`k${i}`}>
+          <line x1={c.pierce[0]} y1={c.pierce[1]} x2={c.start[0]} y2={c.start[1]} className="nest-lead" />
+          <circle cx={c.pierce[0]} cy={c.pierce[1]} r={fs * 0.16} className="nest-pierce" />
+          {c.kind === "outer" && (
+            <text x={c.pierce[0]} y={c.pierce[1] - fs * 0.3} className="nest-order" fontSize={fs * 0.7} textAnchor="middle">{++n}</text>
+          )}
+        </g>
+      ))}
+    </g>
   );
 }
 

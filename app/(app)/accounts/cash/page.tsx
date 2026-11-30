@@ -1,3 +1,4 @@
+import { AccountSelect } from "@/components/account-select";
 import { Alert, Input, Select, type PageProps } from "@/components/ui";
 import { CASH_KIND, CURRENCIES, money, PAY_METHOD, today } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
@@ -5,7 +6,9 @@ import { deleteCashEntry, saveCashEntry } from "../actions";
 
 export default async function CashPage({ searchParams }: PageProps) {
   const sp = await searchParams;
-  const cur = sp.currency === "USD" ? "USD" : "IQD";
+  const dbA = await supabase();
+  const { data: acct } = sp.account ? await dbA.from("money_accounts").select("id, name, currency").eq("id", sp.account).maybeSingle() : { data: null };
+  const cur = acct ? acct.currency : sp.currency === "USD" ? "USD" : "IQD";
   const cashOnly = sp.cash === "1";
   const month = sp.month ?? today().slice(0, 7);
   const first = `${month}-01`;
@@ -14,6 +17,10 @@ export default async function CashPage({ searchParams }: PageProps) {
   let before = db.from("cash_ledger").select("amount").eq("currency", cur).lt("day", first);
   let rowsQ = db.from("cash_ledger").select("*").eq("currency", cur).gte("day", first).lt("day", next).order("day").order("created_at");
   const allQ = db.from("cash_ledger").select("amount, currency, method");
+  if (acct) {
+    before = before.eq("account_id", acct.id);
+    rowsQ = rowsQ.eq("account_id", acct.id);
+  }
   if (cashOnly) {
     before = before.eq("method", "cash");
     rowsQ = rowsQ.eq("method", "cash");
@@ -25,13 +32,14 @@ export default async function CashPage({ searchParams }: PageProps) {
   let run = opening;
   const sumIn = (rows ?? []).filter((r) => Number(r.amount) > 0).reduce((a, r) => a + Number(r.amount), 0);
   const sumOut = (rows ?? []).filter((r) => Number(r.amount) < 0).reduce((a, r) => a - Number(r.amount), 0);
-  const q = (o: Record<string, string>) => "?" + new URLSearchParams({ month, currency: cur, ...(cashOnly ? { cash: "1" } : {}), ...o }).toString();
+  const q = (o: Record<string, string>) => "?" + new URLSearchParams({ month, currency: cur, ...(cashOnly ? { cash: "1" } : {}), ...(acct ? { account: acct.id } : {}), ...o }).toString();
 
   return (
     <>
       <Alert error={sp.error} ok={sp.ok} />
       <form className="bar" method="get">
-        <h2>الصندوق</h2>
+        <h2>{acct ? acct.name : "الصندوق"}</h2>
+        {acct && <input type="hidden" name="account" value={acct.id} />}
         <input type="month" name="month" defaultValue={month} aria-label="الشهر" style={{ maxWidth: 180 }} />
         <select name="currency" defaultValue={cur} aria-label="العملة"><option value="IQD">دينار</option><option value="USD">دولار</option></select>
         <label className="row" style={{ fontSize: 13 }}>
@@ -48,6 +56,7 @@ export default async function CashPage({ searchParams }: PageProps) {
       </div>
       <p className="meta">الصندوق يتحسب وحده من المقبوضات، تسديد الموردين، السلف والرواتب، والمصاريف. هنا تضيف الرصيد الافتتاحي والإيداع والسحب والتصريف.</p>
 
+      {acct && <p className="meta"><a href="/accounts/cash">كل الحسابات</a> · <a href="/accounts/banks">الصناديق والمصارف</a></p>}
       <h3 className="sec">حركة الشهر ({cur === "USD" ? "دولار" : "دينار"})</h3>
       <div className="tbl">
         <table>
@@ -81,16 +90,17 @@ export default async function CashPage({ searchParams }: PageProps) {
           </tfoot>
         </table>
       </div>
-      <p className="meta"><a href={q({ currency: cur === "USD" ? "IQD" : "USD" })}>عرض {cur === "USD" ? "الدينار" : "الدولار"}</a></p>
+      <p className="meta">{!acct && <a href={q({ currency: cur === "USD" ? "IQD" : "USD" })}>عرض {cur === "USD" ? "الدينار" : "الدولار"}</a>}</p>
 
       <h3 className="sec">حركة يدوية</h3>
       <form action={saveCashEntry} className="panel">
         <div className="fields">
-          <Select name="kind" label="النوع" options={CASH_KIND} value="deposit" blank={false} />
+          <Select name="kind" label="النوع" options={Object.fromEntries(Object.entries(CASH_KIND).filter(([k]) => k !== "transfer"))} value="deposit" blank={false} />
           <Input name="amount" label="المبلغ" type="number" required />
           <Select name="currency" label="العملة" options={CURRENCIES} value="IQD" blank={false} />
           <Input name="got" label="للتصريف بس: شكد استلمت بالعملة الثانية" type="number" />
           <Input name="day" label="التاريخ" type="date" value={today()} />
+          <AccountSelect value={acct?.id} />
           <Input name="note" label="ملاحظة" full />
         </div>
         <div className="actions"><button className="btn" type="submit">تسجيل</button></div>

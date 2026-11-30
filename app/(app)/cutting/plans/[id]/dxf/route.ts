@@ -1,3 +1,6 @@
+import { mergeCutRates } from "@/lib/cut-cost";
+import { cutPath } from "@/lib/cut-path";
+import { getCutSettings } from "@/lib/cutting";
 import { planDxf } from "@/lib/dxf";
 import type { Geom } from "@/lib/dxf-import";
 import type { Placed, Rect } from "@/lib/nesting";
@@ -15,7 +18,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { data: shapes } = await db.from("cut_parts").select("id, geometry").in("id", [...new Set(placed.map((x) => x.part_id))]).not("geometry", "is", null);
   const geoms = Object.fromEntries((shapes ?? []).map((x) => [x.id, x.geometry as Geom]));
   const withRemnants = new URL(req.url).searchParams.get("remnants") === "1";
-  const { dxf } = planDxf(Number(p.length_mm), Number(p.width_mm), placed, c.remnants as Rect[], { title: `WO ${o.no} plate ${p.serial} ${p.grade} t${Number(p.thickness)}`, withRemnants, geoms });
+  // الحدود بترتيب القص ويا خطوط الدخول
+  const [s, { data: st }] = await Promise.all([getCutSettings(), db.from("settings").select("cut_rates").eq("id", 1).maybeSingle()]);
+  const rates = mergeCutRates(st?.cut_rates);
+  const path = cutPath(placed, { kerf: s.kerf, lead: rates.lead_mm, commonLine: false, geoms });
+  const { dxf } = planDxf(Number(p.length_mm), Number(p.width_mm), placed, c.remnants as Rect[], { title: `WO ${o.no} plate ${p.serial} ${p.grade} t${Number(p.thickness)}`, withRemnants, geoms, path });
   const name = `WO${o.no}-plate${p.serial}-${String(p.grade).replace(/[^A-Za-z0-9]+/g, "")}-t${Number(p.thickness)}.dxf`;
   return new Response(dxf, { headers: { "Content-Type": "application/dxf", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" } });
 }

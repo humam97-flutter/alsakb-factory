@@ -75,6 +75,29 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
       out.push({ level: i.due_date! < t ? "bad" : "warn", group: "تسديد الموردين", text: `${s.name} #${i.no}: ${money(bal.get(i.id), i.currency)} موعده ${i.due_date}`, href: `/purchases/invoices/${i.id}` });
     }
   }
+  // طلبات مواد تنتظر أمين المخزن
+  if (can.stock(r)) {
+    const { data: mr } = await db.from("material_requests").select("id, no, needed_by").eq("status", "pending");
+    for (const x of mr ?? []) {
+      const late = x.needed_by && x.needed_by <= t;
+      out.push({ level: late ? "bad" : "warn", group: "طلبات المواد", text: `طلب مواد #${x.no} ينتظر موافقتك${x.needed_by ? ` (مطلوب قبل ${x.needed_by})` : ""}`, href: `/stock/requests/${x.id}` });
+    }
+  }
+  // صكوك تستحق خلال 3 أيام أو فات موعدها، وصكوك راجعة
+  if (can.finance(r)) {
+    const { data: cq } = await db.from("cheques").select("id, direction, no, amount, currency, due_date, status, customer:customers(name), supplier:suppliers(name)")
+      .or(`and(status.in.(pending,deposited),due_date.lte.${addDays(t, 3)}),status.eq.bounced`);
+    for (const c of cq ?? []) {
+      const who = ((c.customer ?? c.supplier) as unknown as { name: string } | null)?.name ?? "";
+      const bounced = c.status === "bounced";
+      out.push({
+        level: bounced || c.due_date < t ? "bad" : "warn",
+        group: "الصكوك",
+        text: `${c.direction === "in" ? "صك وارد من" : "صك صادر إلى"} ${who} رقم ${c.no} بـ ${money(c.amount, c.currency)}: ${bounced ? "راجع" : (c.due_date < t ? "فات استحقاقه " : "يستحق ") + c.due_date}`,
+        href: "/accounts/cheques",
+      });
+    }
+  }
   // قص هدره عالي خلال آخر 7 أيام
   if (can.production(r)) {
     const [{ data: cs }, { data: st }] = await Promise.all([

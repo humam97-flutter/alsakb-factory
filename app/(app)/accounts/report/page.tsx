@@ -5,7 +5,7 @@ import { money, num, today } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
 import { Bars } from "./bars";
 
-type Pnl = { month: string; currency: string; revenue: number; materials: number; wages: number; expenses: number; maintenance: number; services: number; profit: number };
+type Pnl = { month: string; currency: string; revenue: number; materials: number; wages: number; expenses: number; maintenance: number; services: number; depreciation?: number; profit: number };
 const KEYS: [keyof Pnl, string][] = [
   ["revenue", "المبيعات (الفواتير)"],
   ["materials", "مواد مصروفة على الأوامر"],
@@ -13,6 +13,7 @@ const KEYS: [keyof Pnl, string][] = [
   ["expenses", "المصاريف العامة"],
   ["maintenance", "الصيانة"],
   ["services", "خدمات ومصاريف بفواتير الشراء"],
+  ["depreciation", "اندثار الأصول"],
 ];
 
 export default async function ReportPage({ searchParams }: PageProps) {
@@ -31,9 +32,9 @@ export default async function ReportPage({ searchParams }: PageProps) {
   ]);
   const rate = Number(settings?.usd_rate ?? 1500);
   const rows = (pnl ?? []) as Pnl[];
-  const toIqd = (r: Pnl, k: keyof Pnl) => Number(r[k]) * (r.currency === "USD" ? rate : 1);
+  const toIqd = (r: Pnl, k: keyof Pnl) => Number(r[k] ?? 0) * (r.currency === "USD" ? rate : 1);
   const thisMonth = rows.filter((r) => r.month === first);
-  const cell = (cur: string, k: keyof Pnl) => thisMonth.filter((r) => r.currency === cur).reduce((a, r) => a + Number(r[k]), 0);
+  const cell = (cur: string, k: keyof Pnl) => thisMonth.filter((r) => r.currency === cur).reduce((a, r) => a + Number(r[k] ?? 0), 0);
   const all = (k: keyof Pnl) => thisMonth.reduce((a, r) => a + toIqd(r, k), 0);
   const hasUsd = thisMonth.some((r) => r.currency === "USD");
 

@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Alert, type IdPageProps } from "@/components/ui";
-import { money, PAY_METHOD } from "@/lib/labels";
+import { Alert, Input, type IdPageProps } from "@/components/ui";
+import { money, PAY_METHOD, today } from "@/lib/labels";
 import { waLink } from "@/lib/share";
 import { supabase } from "@/lib/supabase/server";
-import { deleteInvoice, deletePayment } from "../../actions";
+import { deleteCreditNote, deleteInvoice, deletePayment, saveCreditNote } from "../../actions";
 import { HeadForm } from "../../head-form";
 import { Lines } from "../../lines";
 import { PaymentForm } from "../../payment-form";
@@ -23,6 +23,8 @@ export default async function InvoicePage({ params, searchParams }: IdPageProps)
     db.from("settings").select("factory_name").eq("id", 1).maybeSingle(),
   ]);
   if (!inv) notFound();
+  const { data: credits } = await db.from("credit_notes").select("*").eq("invoice_id", id).order("day");
+  const credited = (credits ?? []).reduce((a, x) => a + Number(x.amount), 0);
   const c = inv.customer as { id: string; name: string; phone: string | null };
   const o = inv.order as { id: string; no: number; product: string } | null;
   const total = Number(tot?.total ?? 0);
@@ -53,6 +55,7 @@ export default async function InvoicePage({ params, searchParams }: IdPageProps)
       <div className="kpis" style={{ marginBottom: 12 }}>
         <div className="kpi"><b>{money(total, inv.currency)}</b><span>الإجمالي</span></div>
         <div className="kpi"><b className="tone-ok">{money(paid, inv.currency)}</b><span>المدفوع</span></div>
+        {credited > 0 && <div className="kpi"><b>{money(credited, inv.currency)}</b><span>إشعار دائن</span></div>}
         <div className="kpi"><b className={balance > 0 ? "tone-bad" : ""}>{money(balance, inv.currency)}</b><span>الباقي</span></div>
       </div>
 
@@ -93,6 +96,47 @@ export default async function InvoicePage({ params, searchParams }: IdPageProps)
       ) : null}
       {!inv.cancelled && balance > 0 && (
         <PaymentForm back={back} customerId={c.id} invoiceId={inv.id} currency={inv.currency} amount={balance} />
+      )}
+
+      <h3 className="sec">الإشعار الدائن (خصم أو مرتجع بعد الفاتورة)</h3>
+      {(credits ?? []).length > 0 && (
+        <div className="tbl" style={{ marginBottom: 10 }}>
+          <table>
+            <thead><tr><th>رقم</th><th>التاريخ</th><th>السبب</th><th className="n">المبلغ</th><th></th></tr></thead>
+            <tbody>
+              {(credits ?? []).map((x) => (
+                <tr key={x.id}>
+                  <td className="num">#{x.no}</td>
+                  <td className="num">{x.day}</td>
+                  <td>{x.reason}</td>
+                  <td className="n num">{money(x.amount, x.currency)}</td>
+                  <td>
+                    <form action={deleteCreditNote}>
+                      <input type="hidden" name="id" value={x.id} />
+                      <input type="hidden" name="back" value={back} />
+                      <button className="btn ghost sm" type="submit" aria-label="حذف الإشعار">×</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!inv.cancelled && balance > 0 && (
+        <form action={saveCreditNote} className="panel">
+          <input type="hidden" name="back" value={back} />
+          <input type="hidden" name="customer_id" value={c.id} />
+          <input type="hidden" name="invoice_id" value={inv.id} />
+          <input type="hidden" name="currency" value={inv.currency} />
+          <p className="meta" style={{ marginTop: 0 }}>إذا رجّع الزبون جزء من الشغل أو اتفقتوا على خصم بعد الفاتورة، سجله هنا. ينقص من باقي الفاتورة ومن إيراد الشهر.</p>
+          <div className="fields">
+            <Input name="amount" label="المبلغ" type="number" required />
+            <Input name="day" label="التاريخ" type="date" value={today()} />
+            <Input name="reason" label="السبب" full required />
+          </div>
+          <div className="actions"><button className="btn ghost" type="submit">تسجيل إشعار دائن</button></div>
+        </form>
       )}
 
       <form action={deleteInvoice} className="panel row" style={{ marginTop: 24 }}>
