@@ -280,6 +280,7 @@ export function Importer(props: {
             <div className="panel-h"><b>احفظ واشتغل عليه</b></div>
             <div className="fields">
               <label>العنوان<input name="title" defaultValue={file.replace(/\.dxf$/i, "")} required /></label>
+              <label>رقم خريطة الزبون<input name="customer_ref" placeholder="DWG-204 Rev.B" /></label>
               <label>الزبون<select name="customer_id" defaultValue=""><option value="">بدون</option>{props.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             </div>
             <div className="actions">

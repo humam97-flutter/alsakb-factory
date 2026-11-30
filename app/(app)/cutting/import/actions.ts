@@ -32,6 +32,7 @@ export async function saveDrawing(form: FormData) {
   if (!wantEst && !wantOrder) fail(back, "ليس لديك صلاحية لهذا الحفظ.");
   const title = str(form, "title") ?? (d.file || "مخطط");
   const customerId = str(form, "customer_id");
+  const customerRef = str(form, "customer_ref");
 
   const s = await getCutSettings();
   const [{ data: st }, { data: plates }, { data: centers }, { data: cust }] = await Promise.all([
@@ -59,7 +60,7 @@ export async function saveDrawing(form: FormData) {
 
   const { data: dr, error } = await db
     .from("drawings")
-    .insert({ title, file_name: d.file, customer_id: customerId, job_type: d.job, grade: d.grade, sets: d.sets, parts: d.parts, summary })
+    .insert({ title, file_name: d.file, customer_id: customerId, customer_ref: customerRef, job_type: d.job, grade: d.grade, sets: d.sets, parts: d.parts, summary })
     .select("id")
     .single();
   if (error) fail(back, dbError(error));
@@ -83,7 +84,7 @@ export async function saveDrawing(form: FormData) {
     const off = ((st?.off_days as number[] | null) ?? [5]).map(Number);
     const { data: o, error: oe } = await db
       .from("work_orders")
-      .insert({ product: title, client: cust?.name ?? null, client_phone: cust?.phone ?? null, customer_id: customerId, qty: d.sets, unit: "مجموعة", start_date: today, weight_kg: Math.round(t.netKg * 100) / 100, product_type: productType, notes: `من مخطط DXF: ${d.file}` })
+      .insert({ product: title, client: cust?.name ?? null, client_phone: cust?.phone ?? null, customer_id: customerId, qty: d.sets, unit: "مجموعة", start_date: today, weight_kg: Math.round(t.netKg * 100) / 100, product_type: productType, drawing_ref: customerRef, notes: `من مخطط DXF: ${d.file}` })
       .select("id")
       .single();
     if (oe) fail(back, dbError(oe));

@@ -30,6 +30,8 @@ export async function saveOrder(form: FormData) {
     owner_id: str(form, "owner_id"),
     machines: list(form, "machines"),
     notes: str(form, "notes"),
+    po_no: str(form, "po_no"),
+    drawing_ref: str(form, "drawing_ref"),
   };
   const res = id
     ? await db.from("work_orders").update(row).eq("id", id).select("id").single()

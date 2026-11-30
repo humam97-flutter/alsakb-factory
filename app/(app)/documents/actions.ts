@@ -29,6 +29,7 @@ export async function saveDocument(form: FormData) {
     currency: str(form, "currency") ?? "IQD",
     reply_to: str(form, "reply_to"),
     order_id: str(form, "order_id"),
+    project_id: str(form, "project_id"),
     to_line: str(form, "to_line"),
     body: str(form, "body"),
     cc: str(form, "cc"),

@@ -18,7 +18,7 @@ export default async function DocumentPage({ params, searchParams }: IdPageProps
   const [{ data: d }, { data: files }, { data: replies }] = await Promise.all([
     db
       .from("documents")
-      .select("*, parent:documents!reply_to(id, ref_no, subject), order:work_orders(id, no, product)")
+      .select("*, parent:documents!reply_to(id, ref_no, subject), order:work_orders(id, no, product), project:projects(id, no, name)")
       .eq("id", id)
       .maybeSingle(),
     db.from("document_files").select("*").eq("document_id", id).order("created_at"),
@@ -30,6 +30,7 @@ export default async function DocumentPage({ params, searchParams }: IdPageProps
   const missing = brand ? blanks(...[d.to_line, d.subject, d.body, d.cc].map((x) => fillLetter(x, lc))) : [];
   const parent = d.parent as { id: string; ref_no: string; subject: string } | null;
   const order = d.order as { id: string; no: number; product: string } | null;
+  const project = d.project as { id: string; no: number; name: string } | null;
   const t = today();
   const expired = d.expires_on && d.expires_on < t;
   const overdue = d.status === "pending" && d.due_date && d.due_date < t;
@@ -43,6 +44,7 @@ export default async function DocumentPage({ params, searchParams }: IdPageProps
     ["ينتهي في", d.expires_on && <span className={`num ${expired ? "tone-bad" : ""}`} key="e">{d.expires_on}{expired ? " (منتهي)" : ""}</span>],
     ["المبلغ", d.amount != null && money(d.amount, d.currency)],
     ["ردّاً على", parent && <Link key="p" href={`/documents/${parent.id}`}>{parent.ref_no} · {parent.subject}</Link>],
+    ["المشروع", project && <Link key="pj" href={`/projects/${project.id}`}>#{project.no} · {project.name}</Link>],
     ["أمر العمل", order && <Link key="o" href={`/orders/${order.id}`}>#{order.no} · {order.product}</Link>],
   ];
 

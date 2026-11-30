@@ -20,6 +20,7 @@ export async function saveProject(form: FormData) {
     name: str(form, "name") ?? "مشروع",
     customer_id: str(form, "customer_id"),
     contract_no: str(form, "contract_no"),
+    po_no: str(form, "po_no"),
     contract_value: numOr0(form, "contract_value"),
     currency: str(form, "currency") ?? "IQD",
     start_date: str(form, "start_date"),

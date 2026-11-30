@@ -8,7 +8,7 @@ export default async function NewDocumentPage({ searchParams }: PageProps) {
   await requireRole(can.docs);
   const sp = await searchParams;
   const db = await supabase();
-  const [{ data: orders }, { data: replyTo }, { data: tpl }, brand] = await Promise.all([
+  const [{ data: orders }, { data: replyTo }, { data: tpl }, brand, { data: projects }] = await Promise.all([
     db.from("work_orders").select("id, no, product").order("no", { ascending: false }).limit(300),
     sp.reply_to
       ? db.from("documents").select("id, ref_no, subject, party").eq("id", sp.reply_to).maybeSingle()
@@ -17,6 +17,7 @@ export default async function NewDocumentPage({ searchParams }: PageProps) {
       ? db.from("letter_templates").select("key, name, kind, subject, to_line, body, cc").eq("id", sp.template).maybeSingle()
       : Promise.resolve({ data: null }),
     getBrand(),
+    db.from("projects").select("id, no, name").order("no", { ascending: false }).limit(200),
   ]);
   const letter = tpl
     ? {
@@ -33,6 +34,8 @@ export default async function NewDocumentPage({ searchParams }: PageProps) {
       : {};
   const defaults = {
     kind: sp.kind,
+    project_id: sp.project,
+    order_id: sp.order,
     party: replyTo?.party ?? undefined,
     subject: replyTo ? `رد على: ${replyTo.subject}` : undefined,
     status: replyTo ? "done" : undefined,
@@ -44,7 +47,7 @@ export default async function NewDocumentPage({ searchParams }: PageProps) {
     <>
       <div className="bar"><h2>{tpl ? `كتاب جديد: ${tpl.name}` : replyTo ? "كتاب رد" : "مستند جديد"}</h2></div>
       <Alert error={sp.error} />
-      <DocForm d={null} orders={orders ?? []} defaults={defaults} replyTo={replyTo} />
+      <DocForm d={null} orders={orders ?? []} projects={projects ?? []} defaults={defaults} replyTo={replyTo} />
     </>
   );
 }

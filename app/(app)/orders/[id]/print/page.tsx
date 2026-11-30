@@ -23,6 +23,8 @@ export default async function PrintOrderPage({ params }: IdPageProps) {
   const rows: [string, string | null][] = [
     ["المنتج", o.product],
     ["الزبون", o.client],
+    ["رقم طلب الزبون", o.po_no],
+    ["رقم الخريطة", o.drawing_ref],
     ["الكمية", o.qty ? `${num(o.qty)} ${o.unit ?? ""}` : null],
     ["تاريخ البدء", o.start_date],
     ["موعد التسليم", o.due_date],
