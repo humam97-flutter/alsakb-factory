@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { saveVoucher } from "./actions";
 
-export type Mat = { id: string; code: string | null; name: string; spec: string | null; unit: string; qty: number; unit_price: number; currency: string };
+export type Mat = { id: string; code: string | null; name: string; spec: string | null; unit: string; qty: number; unit_price: number; currency: string; store_id?: string | null };
 type Line = { key: number; text: string; qty: string; price: string };
 
 const n = (x: number) => (Math.round(x * 1000) / 1000).toLocaleString("en-US");
@@ -11,8 +11,10 @@ const label = (m: Mat) => [m.code, m.name, m.spec].filter(Boolean).join(" · ");
 
 // سند متعدد البنود: صرف لأمر عمل، استلام من مورد، أو إرجاع من الورشة
 export function VoucherForm({
-  kind, materials, orders, suppliers, order, today,
+  kind, materials: allMats, orders, suppliers, order, today, stores = [], store: store0,
 }: {
+  stores?: { id: string; name: string }[];
+  store?: string;
   kind: "issue" | "receive" | "return";
   materials: Mat[];
   orders: { id: string; label: string }[];
@@ -20,6 +22,8 @@ export function VoucherForm({
   order?: string;
   today: string;
 }) {
+  const [store, setStore] = useState(store0 ?? stores[0]?.id ?? "");
+  const materials = useMemo(() => (stores.length > 1 && store ? allMats.filter((m) => m.store_id === store) : allMats), [allMats, store, stores.length]);
   const byLabel = useMemo(() => new Map(materials.map((m) => [label(m), m])), [materials]);
   const [lines, setLines] = useState<Line[]>([{ key: 1, text: "", qty: "", price: "" }]);
   const set = (k: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)));
@@ -41,7 +45,15 @@ export function VoucherForm({
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="lines" value={payload} />
       <datalist id="mats">{materials.map((m) => <option key={m.id} value={label(m)} />)}</datalist>
+      <input type="hidden" name="store_id" value={store} />
       <div className="fields">
+        {stores.length > 1 && (
+          <label>المخزن
+            <select value={store} onChange={(e) => { setStore(e.target.value); setLines([{ key: 1, text: "", qty: "", price: "" }]); }}>
+              {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+        )}
         <label>التاريخ<input type="date" name="day" defaultValue={today} /></label>
         {kind !== "receive" ? (
           <label>{kind === "return" ? "راجعة من أمر العمل" : "لأمر العمل"}

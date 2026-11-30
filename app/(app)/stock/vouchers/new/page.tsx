@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Alert, type PageProps } from "@/components/ui";
 import { can, requireRole } from "@/lib/auth";
 import { today, VOUCHER_KIND } from "@/lib/labels";
+import { getStores } from "@/lib/stores";
 import { supabase } from "@/lib/supabase/server";
 import { VoucherForm, type Mat } from "../../voucher-form";
 
@@ -17,7 +18,7 @@ export default async function NewVoucherPage({ searchParams }: PageProps) {
   const kind = (["issue", "receive", "return"].includes(sp.kind ?? "") ? sp.kind : "issue") as "issue" | "receive" | "return";
   const db = await supabase();
   const [{ data: materials }, { data: orders }, { data: suppliers }] = await Promise.all([
-    db.from("materials").select("id, code, name, spec, unit, qty, unit_price, currency").order("name"),
+    db.from("materials").select("*").order("name"),
     db.from("work_orders").select("id, no, product").not("status", "in", "(delivered,cancelled)").order("no", { ascending: false }),
     db.from("suppliers").select("id, name").eq("active", true).order("name"),
   ]);
@@ -38,6 +39,8 @@ export default async function NewVoucherPage({ searchParams }: PageProps) {
         suppliers={suppliers ?? []}
         order={sp.order}
         today={today()}
+        stores={await getStores()}
+        store={sp.store}
       />
     </>
   );

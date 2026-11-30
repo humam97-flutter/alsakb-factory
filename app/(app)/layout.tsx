@@ -40,6 +40,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ...(can.requests(r) ? [{ href: "/purchases", label: "المشتريات", icon: "cart" }] : []),
         ...(can.finance(r) ? [{ href: "/payroll", label: "الرواتب", icon: "money" }] : []),
         ...(can.finance(r) ? [{ href: "/accounts", label: "الحسابات", icon: "wallet" }] : []),
+        ...(can.finance(r) ? [{ href: "/assets", label: "الأصول", icon: "asset" }] : []),
+        ...(can.finance(r) ? [{ href: "/construction", label: "حسابات البناء", icon: "build" }] : []),
       ],
     },
     {

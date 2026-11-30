@@ -71,7 +71,7 @@ export const MAINT_STATE: Record<string, Opt> = {
 };
 
 export const UNITS = ["قطعة", "طن", "كغم", "متر", "لفة", "علبة", "خزان", "مجموعة"];
-export const MATERIAL_KINDS = ["لوح", "أنبوب", "مقطع", "لفة", "عمود", "قطع غيار", "لحام وغازات", "أخرى"];
+export const MATERIAL_KINDS = ["لوح", "أنبوب", "مقطع", "لفة", "عمود", "قطع غيار", "لحام وغازات", "صبغ", "أقراص قص وجلخ", "عدد يدوية", "معدات سلامة", "مستهلكات أخرى", "أخرى"];
 export const JOBS = ["مشغل ليزر", "مشغل بلازما", "مشغل ثني", "مشغل درفلة", "لحام", "خراط", "مجمع / فيتر", "عامل", "مشرف", "مهندس", "أخرى"];
 export const CURRENCIES: Record<string, string> = { IQD: "دينار", USD: "دولار" };
 
@@ -161,4 +161,45 @@ export const VOUCHER_KIND: Record<string, Opt> = {
   receive: { label: "سند استلام", tone: "ok" },
   return: { label: "سند إرجاع", tone: "info" },
   count: { label: "جرد", tone: "mut" },
+};
+
+// ---------- الأصول ----------
+export const ASSET_CATEGORY: Record<string, string> = {
+  machines: "مكائن وآلات",
+  equipment: "معدات",
+  tools: "عدد وأدوات",
+  vehicles: "سيارات ورافعات",
+  furniture: "أثاث ومكاتب",
+  computers: "حاسبات وأجهزة",
+  buildings: "مباني وإنشاءات",
+  other: "أخرى",
+};
+export const ASSET_STATUS: Record<string, Opt> = {
+  active: { label: "بالخدمة", tone: "ok" },
+  repair: { label: "بالتصليح", tone: "warn" },
+  disposed: { label: "مشطوب", tone: "mut" },
+  sold: { label: "مباع", tone: "info" },
+};
+export const STORE_KIND: Record<string, string> = { main: "المخزن الرئيسي (مواد استهلاكية)", tools: "مخزن الأدوات والأصول" };
+// ---------- حسابات البناء ----------
+export const BUILD_STATUS: Record<string, Opt> = {
+  planned: { label: "مخطط", tone: "mut" },
+  active: { label: "شغال", tone: "info" },
+  paused: { label: "متوقف", tone: "warn" },
+  done: { label: "خلص", tone: "ok" },
+};
+export const BUILD_CATEGORY: Record<string, string> = {
+  materials: "مواد بناء",
+  labor: "أجور عمال",
+  contractor: "مقاول",
+  equipment: "آليات وتأجير",
+  design: "تصميم وإشراف",
+  permits: "رخص ورسوم",
+  other: "أخرى",
+};
+export const MATREQ_STATUS: Record<string, Opt> = {
+  pending: { label: "ينتظر الموافقة", tone: "warn" },
+  issued: { label: "انصرف", tone: "ok" },
+  rejected: { label: "مرفوض", tone: "bad" },
+  cancelled: { label: "ملغي", tone: "mut" },
 };

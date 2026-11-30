@@ -1,6 +1,7 @@
 import { Alert, type PageProps } from "@/components/ui";
 import { can, getMe } from "@/lib/auth";
 import { addDays, money, num, today } from "@/lib/labels";
+import { getStores } from "@/lib/stores";
 import { supabase } from "@/lib/supabase/server";
 import { requestShortages } from "../actions";
 
@@ -11,7 +12,7 @@ export default async function StockReportPage({ searchParams }: PageProps) {
   const db = await supabase();
   const since = addDays(today(), -90);
   const [{ data: mats }, { data: recent }, { data: reqs }] = await Promise.all([
-    db.from("materials").select("id, code, name, spec, kind, unit, qty, min_qty, unit_price, currency"),
+    db.from("materials").select("*"),
     db.from("stock_moves").select("material_id").eq("kind", "issue").gte("day", since),
     db.from("purchase_requests").select("material_id, status").in("status", ["pending", "approved"]),
   ]);
@@ -24,6 +25,8 @@ export default async function StockReportPage({ searchParams }: PageProps) {
     e[m.currency] = (e[m.currency] ?? 0) + value(m);
     byKind.set(k, e);
   }
+  const stores = await getStores();
+  const storeTot = (sid: string, c: string) => all.filter((m) => m.store_id === sid && m.currency === c).reduce((s, m) => s + value(m), 0);
   const tot = (c: string) => all.filter((m) => m.currency === c).reduce((s, m) => s + value(m), 0);
   const moved = new Set((recent ?? []).map((r) => r.material_id));
   const idle = all.filter((m) => Number(m.qty) > 0 && !moved.has(m.id)).sort((a, b) => value(b) - value(a)).slice(0, 30);
@@ -40,6 +43,11 @@ export default async function StockReportPage({ searchParams }: PageProps) {
         <div className="kpi"><b>{low.length}</b><span>مواد تحت حد الطلب</span></div>
         <div className="kpi"><b>{idle.length}</b><span>مواد ما انصرفت من 90 يوم</span></div>
       </div>
+      {stores.length > 1 && (
+        <div className="kpis">
+          {stores.map((s) => <div key={s.id} className="kpi"><b>{money(storeTot(s.id, "IQD"))}</b><span>{s.name}{storeTot(s.id, "USD") ? ` + ${money(storeTot(s.id, "USD"), "USD")}` : ""}</span></div>)}
+        </div>
+      )}
       <p className="meta">القيمة = الرصيد × سعر الوحدة بالمخزن (المعدل المرجّح لأسعار الاستلام). ألواح الحديد بقسم القص مو داخلة هنا.</p>
 
       <h3 className="sec">النواقص</h3>

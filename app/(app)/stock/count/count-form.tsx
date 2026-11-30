@@ -7,7 +7,9 @@ import type { Mat } from "../voucher-form";
 const n = (x: number) => (Math.round(x * 1000) / 1000).toLocaleString("en-US");
 
 // الجرد: تكتب العد الفعلي بجنب كل مادة، والنظام يسجل الفروقات بس بسند جرد واحد
-export function CountForm({ materials, today }: { materials: (Mat & { kind: string | null; location: string | null })[]; today: string }) {
+export function CountForm({ materials: allMats, today, stores = [] }: { materials: (Mat & { kind: string | null; location: string | null })[]; today: string; stores?: { id: string; name: string }[] }) {
+  const [store, setStore] = useState(stores[0]?.id ?? "");
+  const materials = useMemo(() => (stores.length > 1 && store ? allMats.filter((m) => m.store_id === store) : allMats), [allMats, store, stores.length]);
   const [counted, setCounted] = useState<Record<string, string>>({});
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
@@ -25,8 +27,16 @@ export function CountForm({ materials, today }: { materials: (Mat & { kind: stri
     <form action={saveVoucher}>
       <input type="hidden" name="kind" value="count" />
       <input type="hidden" name="lines" value={payload} />
+      <input type="hidden" name="store_id" value={store} />
       <div className="panel" style={{ marginBottom: 14 }}>
         <div className="fields">
+          {stores.length > 1 && (
+            <label>المخزن
+              <select value={store} onChange={(e) => { setStore(e.target.value); setCounted({}); }}>
+                {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </label>
+          )}
           <label>بحث<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="الرمز أو الاسم أو المكان" /></label>
           <label>النوع<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="">الكل</option>{kinds.map((k) => <option key={k}>{k}</option>)}</select></label>
           <label>تاريخ الجرد<input type="date" name="day" defaultValue={today} /></label>

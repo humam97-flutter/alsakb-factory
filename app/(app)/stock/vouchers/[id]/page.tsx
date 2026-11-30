@@ -16,7 +16,7 @@ export default async function VoucherPage({ params, searchParams }: IdPageProps)
   const me = await getMe();
   const db = await supabase();
   const [{ data: v }, { data: moves }, brand] = await Promise.all([
-    db.from("stock_vouchers").select("*, order:work_orders(id, no, product), supplier:suppliers(name)").eq("id", id).maybeSingle(),
+    db.from("stock_vouchers").select("*, order:work_orders(id, no, product), supplier:suppliers(name), store:stores(name)").eq("id", id).maybeSingle(),
     db.from("stock_moves").select("id, kind, qty, unit_price, material:materials(code, name, spec, unit, currency)").eq("voucher_id", id).order("created_at"),
     getBrand(),
   ]);
@@ -39,7 +39,7 @@ export default async function VoucherPage({ params, searchParams }: IdPageProps)
         <Letterhead
           brand={brand}
           title={VOUCHER_KIND[v.kind]?.label ?? "سند"}
-          info={[["الرقم", v.no], ["التاريخ", v.day], ...(o ? [["أمر العمل", `#${o.no} ${o.product}`] as [string, string]] : []), ...(s ? [["المورد", s.name] as [string, string]] : [])]}
+          info={[["الرقم", v.no], ["التاريخ", v.day], ...((v.store as { name: string } | null) ? [["المخزن", (v.store as { name: string }).name] as [string, string]] : []), ...(o ? [["أمر العمل", `#${o.no} ${o.product}`] as [string, string]] : []), ...(s ? [["المورد", s.name] as [string, string]] : [])]}
         />
         {v.person && <p style={{ marginTop: 0 }}>{who}: <b>{v.person}</b></p>}
         <table>
