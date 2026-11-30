@@ -49,6 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       items: [
         ...(can.docs(r) ? [{ href: "/documents", label: "المستندات", icon: "docs" }] : []),
         { href: "/tools/weight", label: "حاسبة الوزن", icon: "scale" },
+        ...(can.finance(r) || can.stock(r) || can.production(r) ? [{ href: "/import", label: "استيراد من Excel", icon: "import" }] : []),
         ...(can.users(r) ? [{ href: "/users", label: "المستخدمون", icon: "users" }] : []),
         ...(can.users(r) ? [{ href: "/audit", label: "سجل التعديلات", icon: "history" }] : []),
         ...(can.users(r) ? [{ href: "/settings", label: "الإعدادات", icon: "settings" }] : []),
