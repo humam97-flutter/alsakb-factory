@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Alert, Pill, type PageProps } from "@/components/ui";
 import { ASSET_CATEGORY, ASSET_STATUS, money } from "@/lib/labels";
+import { getStores } from "@/lib/stores";
 import { supabase } from "@/lib/supabase/server";
 import { AssetForm } from "./asset-form";
 
@@ -16,6 +17,7 @@ export default async function AssetsPage({ searchParams }: PageProps) {
     db.from("suppliers").select("id, name").eq("active", true).order("name"),
     db.from("machines").select("id, code, name").order("code"),
   ]);
+  const stores = await getStores();
   if (error) return <div className="alert">شغّل ملف قاعدة البيانات 0021 بالأول. ({error.message})</div>;
   const sum = (k: "cost" | "book_value" | "monthly", c: string) => (rows ?? []).filter((r) => r.currency === c).reduce((s, r) => s + Number(r[k]), 0);
   const link = (o: Record<string, string>) => "?" + new URLSearchParams({ ...(sp.cat ? { cat: sp.cat } : {}), ...(showAll ? { all: "1" } : {}), ...o }).toString();
@@ -62,7 +64,7 @@ export default async function AssetsPage({ searchParams }: PageProps) {
         </div>
       )}
       <h3 className="sec">أصل جديد</h3>
-      <AssetForm a={null} suppliers={suppliers ?? []} machines={machines ?? []} />
+      <AssetForm a={null} suppliers={suppliers ?? []} machines={machines ?? []} stores={stores} />
     </>
   );
 }

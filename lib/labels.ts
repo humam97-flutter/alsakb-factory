@@ -180,7 +180,23 @@ export const ASSET_STATUS: Record<string, Opt> = {
   disposed: { label: "مشطوب", tone: "mut" },
   sold: { label: "مباع", tone: "info" },
 };
-export const STORE_KIND: Record<string, string> = { main: "مخزن المعمل", consumable: "مواد استهلاكية" };
+export const STORE_KIND: Record<string, string> = { main: "المخزن الرئيسي (مواد استهلاكية)", tools: "مخزن الأدوات والأصول" };
+// ---------- حسابات البناء ----------
+export const BUILD_STATUS: Record<string, Opt> = {
+  planned: { label: "مخطط", tone: "mut" },
+  active: { label: "شغال", tone: "info" },
+  paused: { label: "متوقف", tone: "warn" },
+  done: { label: "خلص", tone: "ok" },
+};
+export const BUILD_CATEGORY: Record<string, string> = {
+  materials: "مواد بناء",
+  labor: "أجور عمال",
+  contractor: "مقاول",
+  equipment: "آليات وتأجير",
+  design: "تصميم وإشراف",
+  permits: "رخص ورسوم",
+  other: "أخرى",
+};
 export const MATREQ_STATUS: Record<string, Opt> = {
   pending: { label: "ينتظر الموافقة", tone: "warn" },
   issued: { label: "انصرف", tone: "ok" },

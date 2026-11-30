@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Alert, Input, Pill, Select, type IdPageProps } from "@/components/ui";
 import { ASSET_STATUS, money, today } from "@/lib/labels";
+import { getStores } from "@/lib/stores";
 import { supabase } from "@/lib/supabase/server";
 import { deleteAsset, disposeAsset, restoreAsset } from "../actions";
 import { AssetForm } from "../asset-form";
@@ -17,6 +18,7 @@ export default async function AssetPage({ params, searchParams }: IdPageProps) {
     db.from("asset_depreciation_monthly").select("month, amount").eq("asset_id", id).order("month"),
   ]);
   if (!a) notFound();
+  const stores = await getStores();
   const months = Math.ceil(Number(a.life_years) * 12);
   const gone = a.status === "sold" || a.status === "disposed";
   const gain = gone && a.disposal_value !== null ? Number(a.disposal_value) - Number(a.book_value) : null;
@@ -44,7 +46,7 @@ export default async function AssetPage({ params, searchParams }: IdPageProps) {
           {a.disposal_value !== null && <> بـ {money(a.disposal_value, a.currency)}، {gain! >= 0 ? "ربح" : "خسارة"} {money(Math.abs(gain!), a.currency)} عن القيمة الحالية</>}.
         </p>
       )}
-      <AssetForm a={a} suppliers={suppliers ?? []} machines={machines ?? []} />
+      <AssetForm a={a} suppliers={suppliers ?? []} machines={machines ?? []} stores={stores} />
 
       {recent.length > 0 && (
         <>

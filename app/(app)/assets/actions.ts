@@ -17,6 +17,7 @@ const fields = (form: FormData) => ({
   machine_id: str(form, "machine_id"),
   serial_no: str(form, "serial_no"),
   location: str(form, "location"),
+  ...(form.has("store_id") ? { store_id: str(form, "store_id") } : {}),
   custodian: str(form, "custodian"),
   notes: str(form, "notes"),
 });

@@ -1,11 +1,13 @@
 import { Input, Select, TextArea } from "@/components/ui";
 import { ASSET_CATEGORY, CURRENCIES, today } from "@/lib/labels";
+import type { Store } from "@/lib/stores";
 import { saveAsset } from "./actions";
 
 // العمر الإنتاجي المقترح لكل صنف (سنوات)
 export const LIFE: Record<string, number> = { machines: 10, equipment: 7, tools: 3, vehicles: 8, furniture: 5, computers: 3, buildings: 25, other: 5 };
 
-export function AssetForm({ a, suppliers, machines }: { a: Record<string, any> | null; suppliers: { id: string; name: string }[]; machines: { id: string; code: string; name: string }[] }) {
+export function AssetForm({ a, suppliers, machines, stores = [] }: { a: Record<string, any> | null; suppliers: { id: string; name: string }[]; machines: { id: string; code: string; name: string }[]; stores?: Store[] }) {
+  const toolsStore = stores.find((s) => s.kind === "tools")?.id;
   return (
     <form action={saveAsset} className="panel">
       {a && <input type="hidden" name="id" value={a.id} />}
@@ -21,6 +23,9 @@ export function AssetForm({ a, suppliers, machines }: { a: Record<string, any> |
         <Select name="supplier_id" label="المورد" options={Object.fromEntries(suppliers.map((s) => [s.id, s.name]))} value={a?.supplier_id} />
         <Select name="machine_id" label="مربوط بماكنة (اختياري)" options={Object.fromEntries(machines.map((m) => [m.id, `${m.code}. ${m.name}`]))} value={a?.machine_id} />
         <Input name="serial_no" label="الرقم التسلسلي / رقم اللوحة" value={a?.serial_no} />
+        {stores.length > 0 && (
+          <Select name="store_id" label="المخزن (للعدد والمعدات المنقولة)" options={Object.fromEntries(stores.map((s) => [s.id, s.name]))} value={a ? a.store_id : toolsStore} />
+        )}
         <Input name="location" label="المكان" value={a?.location} />
         <Input name="custodian" label="المسؤول عنه (العهدة)" value={a?.custodian} />
         <TextArea name="notes" label="ملاحظات" value={a?.notes} />

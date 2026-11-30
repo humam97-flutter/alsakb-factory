@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Alert, Pill, type PageProps } from "@/components/ui";
 import { can, getMe } from "@/lib/auth";
-import { money, MOVE, num } from "@/lib/labels";
+import { ASSET_CATEGORY, ASSET_STATUS, money, MOVE, num } from "@/lib/labels";
 import { waLink } from "@/lib/share";
 import { getStores } from "@/lib/stores";
 import { supabase } from "@/lib/supabase/server";
@@ -25,6 +25,11 @@ export default async function StockPage({ searchParams }: PageProps) {
       .order("created_at", { ascending: false })
       .limit(50),
   ]);
+  // مخزن الأدوات: نعرض بيه الأصول (العدد والمعدات) المحفوظة بيه
+  const cur = stores.find((s) => s.id === store);
+  const { data: assets } = cur?.kind === "tools"
+    ? await db.from("assets").select("id, code, name, category, status, custodian, location, serial_no").eq("store_id", store!).in("status", ["active", "repair"]).order("name")
+    : { data: null };
   const low = (m: { qty: number; min_qty: number | null }) => m.min_qty !== null && Number(m.qty) <= Number(m.min_qty);
   const sorted = [...(materials ?? [])].sort((a, b) => Number(low(b)) - Number(low(a)));
 
@@ -105,6 +110,34 @@ export default async function StockPage({ searchParams }: PageProps) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {cur?.kind === "tools" && (
+        <>
+          <h3 className="sec">الأصول والعدد بهذا المخزن</h3>
+          {!assets?.length ? (
+            <div className="empty">ماكو أصول مربوطة بهذا المخزن. من صفحة الأصول اختار المخزن لكل عدة أو معدة.</div>
+          ) : (
+            <div className="tbl">
+              <table>
+                <thead><tr><th>الرمز</th><th>الأصل</th><th>الصنف</th><th>الرقم التسلسلي</th><th>بعهدة</th><th>المكان</th><th>الحالة</th></tr></thead>
+                <tbody>
+                  {assets.map((a) => (
+                    <tr key={a.id}>
+                      <td className="num">{can.finance(me.role) ? <Link href={`/assets/${a.id}`}>{a.code}</Link> : a.code}</td>
+                      <td>{a.name}</td>
+                      <td>{ASSET_CATEGORY[a.category]}</td>
+                      <td className="num">{a.serial_no}</td>
+                      <td>{a.custodian}</td>
+                      <td>{a.location}</td>
+                      <td><Pill map={ASSET_STATUS} value={a.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
 
       <h3 className="sec">آخر حركات المخزن</h3>

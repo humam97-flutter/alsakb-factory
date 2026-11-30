@@ -1,5 +1,5 @@
 -- ينعاد تشغيله بأمان إذا انطبق جزء منه قبل
--- الأصول الثابتة، المخزنين (مخزن المعمل والمواد الاستهلاكية)، وطلب المواد بموافقة أمين المخزن
+-- الأصول الثابتة، المخزنين (الرئيسي للمواد الاستهلاكية، والأدوات والأصول)، حسابات البناء، وطلب المواد بموافقة أمين المخزن
 
 -- =====================================================================
 -- الأصول الثابتة
@@ -46,7 +46,9 @@ from assets a,
                            date_trunc('month', current_date)),
                      interval '1 month') m;
 
-create or replace view asset_values with (security_invoker = true) as
+-- يننشئ من جديد لأن a.* تتغير لما ينضاف عمود للأصول
+drop view if exists asset_values;
+create view asset_values with (security_invoker = true) as
 select a.*,
        coalesce(d.total, 0) as depreciated,
        a.cost - coalesce(d.total, 0) as book_value,
@@ -90,7 +92,7 @@ from m group by month, currency;
 create table if not exists stores (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  kind text not null default 'main' check (kind in ('main', 'consumable')),
+  kind text not null default 'main' check (kind in ('main', 'tools')),  -- الرئيسي للمواد الاستهلاكية، والثاني للأدوات والأصول
   is_default boolean not null default false,
   active boolean not null default true,
   notes text,
@@ -98,15 +100,18 @@ create table if not exists stores (
 );
 create unique index if not exists stores_default on stores (is_default) where is_default;
 insert into stores (name, kind, is_default)
-select 'مخزن المعمل', 'main', true where not exists (select 1 from stores where kind = 'main');
+select 'المخزن الرئيسي (المواد الاستهلاكية)', 'main', true where not exists (select 1 from stores where kind = 'main');
 insert into stores (name, kind)
-select 'مخزن المواد الاستهلاكية', 'consumable' where not exists (select 1 from stores where kind = 'consumable');
+select 'مخزن الأدوات والأصول', 'tools' where not exists (select 1 from stores where kind = 'tools');
 
 alter table materials add column if not exists store_id uuid references stores (id) on delete restrict;
 update materials set store_id = (select id from stores where is_default) where store_id is null;
 alter table stock_vouchers add column if not exists store_id uuid references stores (id) on delete set null;
 
--- المادة بدون مخزن تروح لمخزن المعمل
+-- الأصل (عدة، معدات، ماكنة صغيرة...) ممكن ينحفظ بمخزن الأدوات
+alter table assets add column if not exists store_id uuid references stores (id) on delete set null;
+
+-- المادة بدون مخزن تروح للمخزن الرئيسي
 create or replace function default_store() returns trigger language plpgsql set search_path = public as $$
 begin
   if new.store_id is null then
@@ -177,12 +182,102 @@ begin
 end $$;
 
 -- =====================================================================
+-- حسابات البناء: مشاريع بناء المعمل نفسه (هنكر، مكاتب، أرضيات...)
+-- المصروف يطلع من الصندوق، بس ما ينحسب مصروف بالربح الشهري. لما يخلص البناء يتحول أصل «مباني» وينحسب اندثاره
+-- =====================================================================
+create sequence if not exists build_no start 1;
+create table if not exists build_projects (
+  id uuid primary key default gen_random_uuid(),
+  no int not null unique default nextval('build_no'),
+  name text not null,
+  location text,
+  contractor text,
+  budget numeric(16, 2),
+  currency text not null default 'IQD' check (currency in ('IQD', 'USD')),
+  start_day date default current_date,
+  end_day date,
+  status text not null default 'active' check (status in ('planned', 'active', 'paused', 'done')),
+  asset_id uuid references assets (id) on delete set null,
+  notes text,
+  created_at timestamptz not null default now(),
+  created_by uuid references auth.users (id) default auth.uid()
+);
+create table if not exists build_entries (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references build_projects (id) on delete cascade,
+  day date not null default current_date,
+  category text not null default 'materials'
+    check (category in ('materials', 'labor', 'contractor', 'equipment', 'design', 'permits', 'other')),
+  description text not null,
+  qty numeric(14, 3),
+  unit text,
+  amount numeric(16, 2) not null check (amount > 0),
+  currency text not null default 'IQD' check (currency in ('IQD', 'USD')),
+  payee text,   -- المورد أو المقاول أو العامل
+  method text not null default 'cash' check (method in ('cash', 'transfer', 'cheque')),
+  account_id uuid references money_accounts (id) on delete restrict,
+  note text,
+  created_at timestamptz not null default now(),
+  created_by uuid references auth.users (id) default auth.uid()
+);
+create index if not exists build_entries_project on build_entries (project_id, day);
+drop trigger if exists build_entries_account on build_entries;
+create trigger build_entries_account before insert or update on build_entries for each row execute function check_account_currency();
+
+create or replace view build_totals with (security_invoker = true) as
+select p.id as project_id, p.currency,
+       coalesce(sum(e.amount) filter (where e.currency = p.currency), 0) as spent,
+       coalesce(sum(e.amount) filter (where e.currency <> p.currency), 0) as spent_other,
+       count(e.id) as entries
+from build_projects p left join build_entries e on e.project_id = p.id
+group by p.id;
+
+-- دفتر الصندوق: نفس 0020 ويا مصاريف البناء
+create or replace view cash_ledger with (security_invoker = true) as
+with d as (select currency, id from money_accounts where is_default)
+select 'customer' as source, p.id, p.day, p.amount as amount, p.currency, p.method,
+       'قبض من ' || c.name as description, p.created_at,
+       coalesce(p.account_id, (select id from d where d.currency = p.currency)) as account_id
+from customer_payments p join customers c on c.id = p.customer_id
+union all
+select 'supplier', p.id, p.day, -p.amount, p.currency, p.method, 'تسديد إلى ' || s.name, p.created_at,
+       coalesce(p.account_id, (select id from d where d.currency = p.currency))
+from supplier_payments p join suppliers s on s.id = p.supplier_id
+union all
+select 'worker', p.id, p.day, -p.amount, p.currency, 'cash',
+       case p.kind when 'advance' then 'سلفة: ' else 'راتب: ' end || w.full_name, p.updated_at,
+       coalesce(p.account_id, (select id from d where d.currency = p.currency))
+from worker_payments p join workers w on w.id = p.worker_id
+where p.kind in ('advance', 'salary')
+union all
+select 'expense', e.id, e.day, -e.amount, e.currency, e.method, e.category || coalesce(': ' || e.note, ''), e.created_at,
+       coalesce(e.account_id, (select id from d where d.currency = e.currency))
+from expenses e
+union all
+select 'entry', x.id, x.day, x.amount, x.currency, 'cash',
+       case x.kind when 'opening' then 'رصيد افتتاحي' when 'deposit' then 'إيداع' when 'withdraw' then 'سحب'
+                   when 'transfer' then 'تحويل' else 'تصريف عملة' end || coalesce(': ' || x.note, ''), x.created_at,
+       coalesce(x.account_id, (select id from d where d.currency = x.currency))
+from cash_entries x
+union all
+select 'build', b.id, b.day, -b.amount, b.currency, b.method, 'بناء: ' || p.name || ' · ' || b.description, b.created_at,
+       coalesce(b.account_id, (select id from d where d.currency = b.currency))
+from build_entries b join build_projects p on p.id = b.project_id;
+
+-- =====================================================================
 -- الصلاحيات والسجل
 -- =====================================================================
 alter table assets enable row level security;
 alter table stores enable row level security;
 alter table material_requests enable row level security;
 alter table material_request_lines enable row level security;
+alter table build_projects enable row level security;
+alter table build_entries enable row level security;
+
+drop policy if exists build_projects_all on build_projects;
+create policy build_projects_all on build_projects for all using (has_role('manager', 'accountant')) with check (has_role('manager', 'accountant'));
+drop policy if exists build_entries_all on build_entries;
+create policy build_entries_all on build_entries for all using (has_role('manager', 'accountant')) with check (has_role('manager', 'accountant'));
 
 drop policy if exists assets_read on assets;
 create policy assets_read on assets for select using (current_role_name() is not null);
@@ -212,14 +307,18 @@ create policy matreq_lines_write on material_request_lines for all
   using (has_role('manager', 'storekeeper') or exists (select 1 from material_requests r where r.id = request_id and r.created_by = auth.uid() and r.status = 'pending'))
   with check (has_role('manager', 'storekeeper') or exists (select 1 from material_requests r where r.id = request_id and r.created_by = auth.uid() and r.status = 'pending'));
 
-grant select, insert, update, delete on assets, stores, material_requests, material_request_lines to authenticated;
-grant select on asset_depreciation_monthly, asset_values, monthly_pnl to authenticated;
-grant usage, select on sequence asset_code, matreq_no to authenticated;
+grant select, insert, update, delete on assets, stores, material_requests, material_request_lines, build_projects, build_entries to authenticated;
+grant select on asset_depreciation_monthly, asset_values, monthly_pnl, build_totals, cash_ledger, account_balances to authenticated;
+grant usage, select on sequence asset_code, matreq_no, build_no to authenticated;
 grant execute on function approve_material_request(uuid, jsonb, text) to authenticated;
 
 drop trigger if exists assets_audit on assets;
 create trigger assets_audit after insert or update or delete on assets for each row execute function audit();
 drop trigger if exists stores_audit on stores;
 create trigger stores_audit after insert or update or delete on stores for each row execute function audit();
+drop trigger if exists build_projects_audit on build_projects;
+create trigger build_projects_audit after insert or update or delete on build_projects for each row execute function audit();
+drop trigger if exists build_entries_audit on build_entries;
+create trigger build_entries_audit after insert or update or delete on build_entries for each row execute function audit();
 drop trigger if exists material_requests_audit on material_requests;
 create trigger material_requests_audit after insert or update or delete on material_requests for each row execute function audit();
