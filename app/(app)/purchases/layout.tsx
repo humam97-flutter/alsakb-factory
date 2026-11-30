@@ -9,6 +9,7 @@ export default async function PurchasesLayout({ children }: { children: React.Re
       <div className="subnav noprint">
         <Nav
           items={[
+            ...(fin ? [{ href: "/purchases", label: "نظرة عامة" }] : []),
             { href: "/purchases/requests", label: "طلبات الشراء" },
             { href: "/purchases/suppliers", label: "الموردين" },
             { href: "/purchases/prices", label: "أسعار الحديد" },

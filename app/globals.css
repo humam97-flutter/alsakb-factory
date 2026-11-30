@@ -382,3 +382,16 @@ details > summary.btn::-webkit-details-marker { display: none; }
 .scan-drop:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
 .offline-bar { position: fixed; inset-inline: 0; bottom: 0; z-index: 90; background: var(--warn); color: #1d1405; text-align: center; font-size: 13.5px; font-weight: 600; padding: 9px 16px calc(9px + env(safe-area-inset-bottom)); }
 @media print { .offline-bar { display: none; } }
+
+/* اختيار نوع المشتريات: بطاقات */
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
+.kinds legend { font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.fields .kinds label { flex-direction: row; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--panel); cursor: pointer; color: var(--ink); }
+.fields .kinds label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.kinds input { width: auto; margin-top: 3px; }
+.kinds b { display: block; font-size: 13.5px; }
+.kinds small { color: var(--muted); font-weight: 400; }
+.kinds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.kind-card { display: flex; flex-direction: column; gap: 6px; }
+.kind-card > b { font-size: 18px; }
+.kind-card .meta { flex: 1; margin: 0; }

@@ -1,10 +1,9 @@
 import { Input, Select, TextArea } from "@/components/ui";
-import { ASSET_CATEGORY, CURRENCIES, today } from "@/lib/labels";
+import { ASSET_CATEGORY, ASSET_LIFE, CURRENCIES, today } from "@/lib/labels";
 import type { Store } from "@/lib/stores";
 import { saveAsset } from "./actions";
 
-// العمر الإنتاجي المقترح لكل صنف (سنوات)
-export const LIFE: Record<string, number> = { machines: 10, equipment: 7, tools: 3, vehicles: 8, furniture: 5, computers: 3, buildings: 25, other: 5 };
+export const LIFE = ASSET_LIFE;
 
 export function AssetForm({ a, suppliers, machines, stores = [] }: { a: Record<string, any> | null; suppliers: { id: string; name: string }[]; machines: { id: string; code: string; name: string }[]; stores?: Store[] }) {
   const toolsStore = stores.find((s) => s.kind === "tools")?.id;
