@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Alert, type IdPageProps } from "@/components/ui";
 import { can, requireRole } from "@/lib/auth";
-import { money, num, PAY_METHOD } from "@/lib/labels";
+import { ASSET_CATEGORY, ASSET_LIFE, money, num, PAY_METHOD, PURCHASE_KIND, STOCK_PURCHASE } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
 import { addPurchaseLine, deletePurchase, deletePurchaseLine, deleteSupplierPayment, receivePurchase } from "../../actions";
 import { assetFromLine } from "../../../assets/actions";
@@ -14,13 +14,14 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
   const { id } = await params;
   const { error, ok, edit } = await searchParams;
   const db = await supabase();
-  const [{ data: inv }, { data: lines }, { data: tot }, { data: payments }, { data: suppliers }, { data: materials }] = await Promise.all([
-    db.from("purchase_invoices").select("*, supplier:suppliers(id, name)").eq("id", id).maybeSingle(),
+  const [{ data: inv }, { data: lines }, { data: tot }, { data: payments }, { data: suppliers }, { data: materials }, { data: orders }] = await Promise.all([
+    db.from("purchase_invoices").select("*, supplier:suppliers(id, name), order:work_orders(id, no, product)").eq("id", id).maybeSingle(),
     db.from("purchase_lines").select("*, material:materials(name, currency)").eq("invoice_id", id).order("position"),
     db.from("purchase_totals").select("*").eq("invoice_id", id).maybeSingle(),
     db.from("supplier_payments").select("*").eq("invoice_id", id).order("day"),
     db.from("suppliers").select("id, name").order("name"),
     db.from("materials").select("id, name, spec, unit, unit_price, currency").order("name"),
+    db.from("work_orders").select("id, no, product").not("status", "in", "(delivered,cancelled)").order("no", { ascending: false }).limit(200),
   ]);
   if (!inv) notFound();
   const s = inv.supplier as { id: string; name: string };
@@ -28,16 +29,23 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
   const balance = Number(tot?.balance ?? 0);
   const back = `/purchases/invoices/${id}`;
   const stockLines = (lines ?? []).filter((l) => l.material_id);
+  const kind: string = inv.kind ?? "materials";
+  const isStock = STOCK_PURCHASE.includes(kind);
+  const order = inv.order as { id: string; no: number; product: string } | null;
+  const orderList = [...(orders ?? []), ...(order && !(orders ?? []).some((o) => o.id === order.id) ? [order] : [])];
 
   return (
     <>
       <Alert error={error} ok={ok} />
       <div className="bar">
         <h2>فاتورة شراء #{inv.no} · <Link href={`/purchases/suppliers/${s.id}`}>{s.name}</Link></h2>
+        {PURCHASE_KIND[kind] && <span className={`pill tone-${PURCHASE_KIND[kind].tone}`}>{PURCHASE_KIND[kind].label}</span>}
+        {order && <Link className="btn ghost sm" href={`/orders/${order.id}`}>أمر #{order.no} · {order.product}</Link>}
         {inv.supplier_ref && <span className="meta">رقم المورد: {inv.supplier_ref}</span>}
         <Link className="btn ghost" href={edit ? back : `${back}?edit=1`}>{edit ? "إخفاء التعديل" : "تعديل الرأس"}</Link>
       </div>
-      {edit && <PurchaseHeadForm r={inv} suppliers={suppliers ?? []} />}
+      {edit && <PurchaseHeadForm r={inv} suppliers={suppliers ?? []} orders={orderList} />}
+      {PURCHASE_KIND[kind] && <p className="meta" style={{ marginTop: -4 }}>{PURCHASE_KIND[kind].hint}.</p>}
 
       <div className="kpis" style={{ marginBottom: 12 }}>
         <div className="kpi"><b>{money(total, inv.currency)}</b><span>الإجمالي</span></div>
@@ -94,23 +102,36 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
       <form action={addPurchaseLine} className="panel" style={{ marginTop: 10 }}>
         <input type="hidden" name="invoice_id" value={inv.id} />
         <div className="fields">
-          <label className="full">
-            مادة من المخزن (تدخل المخزن ويتحدث سعرها)
-            <select name="material_id" defaultValue="">
-              <option value="">— مصروف أو خدمة أو أصل (نقل، صيانة، ماكنة...) —</option>
-              {(materials ?? []).map((m) => (
-                <option key={m.id} value={m.id}>{m.name}{m.spec ? ` · ${m.spec}` : ""} ({m.unit}، آخر سعر {money(m.unit_price, m.currency)})</option>
-              ))}
-            </select>
-          </label>
-          <label className="full">الوصف (اختياري للمادة)<input name="description" /></label>
+          {isStock && (
+            <label className="full">
+              مادة من المخزن (تدخل المخزن ويتحدث سعرها)
+              <select name="material_id" defaultValue="">
+                <option value="">— بند مو مادة مخزن (نقل، تحميل...) —</option>
+                {(materials ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}{m.spec ? ` · ${m.spec}` : ""} ({m.unit}، آخر سعر {money(m.unit_price, m.currency)})</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {kind === "assets" && (
+            <>
+              <label>
+                صنف الأصل
+                <select name="category" defaultValue="equipment">
+                  {Object.entries(ASSET_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v} ({ASSET_LIFE[k]} سنة)</option>)}
+                </select>
+              </label>
+              <label>العمر الإنتاجي (سنة)<input name="life_years" type="number" step="any" placeholder="حسب الصنف" /></label>
+            </>
+          )}
+          <label className="full">{isStock ? "الوصف (اختياري للمادة)" : kind === "assets" ? "اسم الأصل (مثلاً: ماكنة لحام Lincoln 400A)" : "الوصف"}<input name="description" required={!isStock} /></label>
           <label>الكمية<input name="qty" type="number" step="any" inputMode="decimal" required /></label>
           <label>سعر الوحدة ({inv.currency === "USD" ? "دولار" : "دينار"})<input name="unit_price" type="number" step="any" inputMode="decimal" required /></label>
         </div>
         <div className="actions"><button className="btn" type="submit">+ إضافة البند</button></div>
       </form>
 
-      <div className="panel row between" style={{ marginTop: 10 }}>
+      {(isStock || inv.received_at) && <div className="panel row between" style={{ marginTop: 10 }}>
         {inv.received_at ? (
           <span className="tone-ok">دخلت المواد للمخزن بتاريخ <span className="num">{inv.received_at.slice(0, 10)}</span>.</span>
         ) : (
@@ -124,7 +145,7 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
             )}
           </>
         )}
-      </div>
+      </div>}
 
       <h3 className="sec">التسديدات</h3>
       {payments?.length ? (

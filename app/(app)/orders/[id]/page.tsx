@@ -29,6 +29,9 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
   const { data: cuts } = await db.from("cut_plans").select("material_cost").eq("order_id", id).eq("status", "done");
   const plateCost = (cuts ?? []).reduce((a, c) => a + Number(c.material_cost), 0);
   const { data: est } = can.finance(me.role) ? await db.from("estimates").select("id, no").eq("order_id", id).maybeSingle() : { data: null };
+  const { data: direct } = can.finance(me.role)
+    ? await db.from("purchase_invoices").select("id, no, day, currency, supplier:suppliers(name)").eq("order_id", id).eq("kind", "order").order("day")
+    : { data: null };
   const { data: estT } = est ? await db.from("estimate_totals").select("direct").eq("estimate_id", est.id).maybeSingle() : { data: null };
   const wName = new Map((workers ?? []).map((w) => [w.id, w.full_name]));
   if (!o) notFound();
@@ -244,6 +247,7 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
                   <tr><td>مواد مصروفة من المخزن</td><td className="n num">{money(Number(cost.cost_material) - plateCost, cur)}</td></tr>
                   {plateCost > 0 && <tr><td>ألواح مقصوصة (ناقص البقايا وبيع السكراب)</td><td className="n num">{money(plateCost, cur)}</td></tr>}
                   {Number(cost.cut_loss) > 0 && <tr><td className="meta">منها خسارة هدر القص</td><td className="n num meta">{money(cost.cut_loss, cur)}</td></tr>}
+                  {Number(cost.cost_direct ?? 0) > 0 && <tr><td>مشتريات مباشرة للأمر</td><td className="n num">{money(cost.cost_direct, cur)}</td></tr>}
                   <tr><td>أجور العمال</td><td className="n num">{money(cost.cost_labor, cur)}</td></tr>
                   <tr><td>ساعات المكائن × كلفة الساعة</td><td className="n num">{money(cost.cost_machine_hours, cur)}</td></tr>
                   <tr><td>كهرباء وتشغيل (يدوي)</td><td className="n num">{money(cost.cost_machine, cur)}</td></tr>
@@ -281,6 +285,20 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
             <div className="empty">لم يُسجل سعر أو كلف لهذا الأمر. أضفها من «تعديل».</div>
           )}
           <p className="meta">ملاحظة: قيمة المواد بعملة كل مادة؛ إذا خلطت دينار ودولار على نفس الأمر، وحّد العملة بسعر المادة.</p>
+
+          <h3 className="sec">مشتريات مباشرة لهذا الأمر</h3>
+          {direct?.length ? (
+            <ul className="stages">
+              {direct.map((d) => (
+                <li key={d.id}>
+                  <span className="name"><Link href={`/purchases/invoices/${d.id}`}>فاتورة شراء #{d.no}</Link> <span className="meta">{(d.supplier as unknown as { name: string } | null)?.name} · <span className="num">{d.day}</span></span></span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="meta">الأشياء اللي تنشترى لهذا الأمر وما تدخل المخزن، كلفتها تنضاف للأمر.</p>
+          )}
+          <Link className="btn ghost sm" href={`/purchases/invoices/new?order=${o.id}`}>+ شراء مباشر لهذا الأمر</Link>
         </>
       )}
     </>

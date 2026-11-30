@@ -134,6 +134,16 @@ export const REQUEST_STATUS: Record<string, Opt> = {
   bought: { label: "تم الشراء", tone: "ok" },
 };
 
+// ---------- أنواع المشتريات ----------
+export const PURCHASE_KIND: Record<string, { label: string; tone: Tone; hint: string }> = {
+  materials: { label: "مواد للعمل", tone: "info", hint: "حديد، ألواح، أنابيب، مقاطع... تدخل المخزن وتنصرف على أوامر العمل" },
+  consumables: { label: "مواد استهلاكية", tone: "warn", hint: "أقطاب لحام، غاز، أقراص قص وجلخ، صبغ، معدات سلامة... تدخل المخزن الرئيسي" },
+  assets: { label: "أصول وعدد", tone: "ok", hint: "مكائن، معدات، عدد، سيارات، أثاث... كل بند يصير أصل وينحسب اندثاره" },
+  order: { label: "شراء مباشر لأمر عمل", tone: "bad", hint: "شي ينشترى لأمر معين وما يدخل المخزن، كلفته تنحسب على الأمر" },
+  services: { label: "خدمات ومصاريف", tone: "mut", hint: "نقل، تصليح خارجي، تأجير، فحص... تنحسب مصروف بالشهر" },
+};
+export const STOCK_PURCHASE = ["materials", "consumables"];
+
 export const EXPENSE_CATEGORIES = ["إيجار", "كهرباء وطنية", "مولدة ووقود", "غاز وأوكسجين", "نقل وتحميل", "ضيافة", "صيانة مبنى", "رواتب إدارية", "ضرائب ورسوم", "اتصالات وإنترنت", "أخرى"];
 export const CASH_KIND: Record<string, string> = { opening: "رصيد افتتاحي", deposit: "إيداع", withdraw: "سحب", exchange: "تصريف عملة", transfer: "تحويل" };
 
@@ -174,6 +184,8 @@ export const ASSET_CATEGORY: Record<string, string> = {
   buildings: "مباني وإنشاءات",
   other: "أخرى",
 };
+// العمر الإنتاجي المقترح لكل صنف (سنوات)
+export const ASSET_LIFE: Record<string, number> = { machines: 10, equipment: 7, tools: 3, vehicles: 8, furniture: 5, computers: 3, buildings: 25, other: 5 };
 export const ASSET_STATUS: Record<string, Opt> = {
   active: { label: "بالخدمة", tone: "ok" },
   repair: { label: "بالتصليح", tone: "warn" },
