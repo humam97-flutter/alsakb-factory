@@ -234,20 +234,45 @@ export async function savePayment(form: FormData) {
   const customer_id = str(form, "customer_id");
   const amount = numOrNull(form, "amount");
   if (!customer_id || !amount || amount <= 0) fail(back, "اختر الزبون واكتب المبلغ.");
-  const { error } = await db.from("customer_payments").insert({
+  // الاستقطاعات: مبلغ، أو نسبة مثل "3%" من الدفعة الكلية (الواصل + كل الاستقطاعات)
+  const raw = (["tax", "retention", "other"] as const).map((k) => [k, (str(form, `ded_${k}`) ?? "").replace(/[٪]/g, "%").replace(/,/g, "")] as const);
+  const pctSum = raw.reduce((s, [, v]) => s + (v.endsWith("%") ? Number(v.slice(0, -1)) || 0 : 0), 0);
+  const fixedSum = raw.reduce((s, [, v]) => s + (v && !v.endsWith("%") ? Number(v) || 0 : 0), 0);
+  if (pctSum >= 100) fail(back, "نسب الاستقطاع أكثر من 100%.");
+  const gross = (amount + fixedSum) / (1 - pctSum / 100);
+  const deds = raw
+    .filter(([, v]) => v)
+    .map(([kind, v]) => {
+      const pct = v.endsWith("%") ? Number(v.slice(0, -1)) : null;
+      return { kind, pct, amount: Math.round(pct !== null ? (gross * pct) / 100 : Number(v)) };
+    });
+  if (deds.some((d) => !Number.isFinite(d.amount) || d.amount <= 0)) fail(back, "مبلغ الاستقطاع غير صحيح.");
+  const currency = str(form, "currency") ?? "IQD";
+  const day = str(form, "day") ?? undefined;
+  const invoice_id = str(form, "invoice_id");
+  const { data: pay, error } = await db.from("customer_payments").insert({
     customer_id,
-    invoice_id: str(form, "invoice_id"),
-    day: str(form, "day") ?? undefined,
+    invoice_id,
+    day,
     amount,
-    currency: str(form, "currency") ?? "IQD",
+    currency,
     method: str(form, "method") ?? "cash",
     account_id: str(form, "account_id"),
     note: str(form, "note"),
-  });
+  }).select("id").single();
   if (error) fail(back, dbError(error));
+  if (deds.length) {
+    const { error: e2 } = await db.from("payment_deductions").insert(
+      deds.map((d) => ({ payment_id: pay.id, customer_id, invoice_id, day, currency, kind: d.kind, amount: d.amount, pct: d.pct })),
+    );
+    if (e2) {
+      await db.from("customer_payments").delete().eq("id", pay.id);
+      fail(back, dbError(e2));
+    }
+  }
   revalidatePath(back);
   revalidatePath("/sales/payments");
-  redirect(back + (back.includes("?") ? "&" : "?") + "ok=" + encodeURIComponent("انسجل القبض."));
+  redirect(back + (back.includes("?") ? "&" : "?") + "ok=" + encodeURIComponent(deds.length ? "انسجل القبض ويا الاستقطاعات." : "انسجل القبض."));
 }
 
 export async function deletePayment(form: FormData) {

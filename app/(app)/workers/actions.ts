@@ -33,7 +33,13 @@ export async function saveWorker(form: FormData) {
   if (can.finance(me.role) && workerId) {
     const { error } = await db
       .from("worker_wages")
-      .upsert({ worker_id: workerId, daily_wage: numOr0(form, "daily_wage"), currency: str(form, "currency") ?? "IQD" });
+      .upsert({
+        worker_id: workerId,
+        daily_wage: numOr0(form, "daily_wage"),
+        currency: str(form, "currency") ?? "IQD",
+        // حقول الضمان (0026). إذا النموذج ما بيه الحقل ما نغيره
+        ...(form.has("ss_insured") ? { ss_insured: form.get("ss_insured") === "yes", ss_base: str(form, "ss_base") ? Number(str(form, "ss_base")) : null } : {}),
+      });
     if (error) fail(`/workers/${workerId}`, dbError(error));
   }
   revalidatePath("/workers");

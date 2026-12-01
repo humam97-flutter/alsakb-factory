@@ -1,9 +1,10 @@
 import { AccountSelect } from "@/components/account-select";
 import { Input, Select } from "@/components/ui";
 import { CURRENCIES, PAY_METHOD, today } from "@/lib/labels";
+import { supabase } from "@/lib/supabase/server";
 import { savePayment } from "./actions";
 
-export function PaymentForm({
+export async function PaymentForm({
   back,
   customerId,
   customers,
@@ -20,6 +21,8 @@ export function PaymentForm({
   currency?: string;
   amount?: number;
 }) {
+  const db = await supabase();
+  const { data: st } = await db.from("settings").select("tax_withhold_pct, retention_pct").eq("id", 1).maybeSingle();
   return (
     <form action={savePayment} className="panel">
       <input type="hidden" name="back" value={back} />
@@ -39,6 +42,17 @@ export function PaymentForm({
         <Input name="day" label="التاريخ" type="date" value={today()} />
         <Input name="note" label="ملاحظة (رقم الصك أو الحوالة)" full />
       </div>
+      {st && (
+        <details style={{ marginTop: 10 }}>
+          <summary className="meta">استقطاعات الدائرة (ضريبة، تأمينات)</summary>
+          <p className="meta">المبلغ فوق هو الواصل فعلاً. الاستقطاعات تنطرح من دين الزبون ويا القبض. اكتب المبلغ أو النسبة من مبلغ الدفعة الكلي (الواصل + الاستقطاعات).</p>
+          <div className="fields">
+            <Input name="ded_tax" label={`ضريبة مستقطعة (مبلغ أو نسبة%، عادة ${Number(st.tax_withhold_pct)}%)`} />
+            <Input name="ded_retention" label={`تأمينات محجوزة (مبلغ أو نسبة%، عادة ${Number(st.retention_pct)}%)`} />
+            <Input name="ded_other" label="استقطاع آخر (رسوم، طوابع)" />
+          </div>
+        </details>
+      )}
       <div className="actions"><button className="btn" type="submit">تسجيل القبض</button></div>
     </form>
   );
