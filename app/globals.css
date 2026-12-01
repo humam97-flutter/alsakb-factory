@@ -422,3 +422,12 @@ mark.blank { color: inherit; }
 .pfile table th, .pfile table td { padding: 6px 8px; }
 .pfile tbody th { background: #f5f6f8; width: 16%; font-weight: 600; text-align: start; }
 @media print { .pfile .brk { break-before: page; } .pfile tr { break-inside: avoid; } }
+
+/* الصلاحيات: أقسام مجمعة بمربعات اختيار */
+.perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.perm-grid fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; background: var(--panel); min-width: 0; }
+.perm-grid legend { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 4px; }
+.perm-grid label { display: flex; align-items: center; gap: 8px; padding: 5px 2px; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+.perm-grid label.off { color: var(--muted); cursor: not-allowed; }
+.perm-grid label small { color: var(--muted); font-size: 11.5px; margin-inline-start: auto; }
+.perm-grid label.changed b { color: var(--accent); }

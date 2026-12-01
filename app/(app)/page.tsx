@@ -2,7 +2,7 @@ import Link from "next/link";
 import { GroupedBars, StackBar } from "@/components/charts";
 import { Icon } from "@/components/icons";
 import { Alert, Pill, type PageProps } from "@/components/ui";
-import { can, getMe } from "@/lib/auth";
+import { can, getAccess, getMe } from "@/lib/auth";
 import { addDays, MACHINE_STATUS, money, num, ORDER_STATUS, today } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
 
@@ -12,7 +12,9 @@ const none = Promise.resolve({ data: null });
 export default async function Dashboard({ searchParams }: PageProps) {
   const { error } = await searchParams;
   const me = await getMe();
-  const fin = can.finance(me.role);
+  const access = await getAccess();
+  // أرقام المال بس للي عنده قسم الحسابات
+  const fin = can.finance(me.role) && access.keys.has("accounts");
   const db = await supabase();
   const t = today();
   const sixAgo = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 6, 1)).toISOString().slice(0, 10);

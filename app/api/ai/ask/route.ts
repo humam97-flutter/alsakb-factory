@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { AI_BETAS, AI_MODEL, ai, aiError, aiReady } from "@/lib/ai";
 import { factorySnapshot } from "@/lib/ai-context";
-import { getMe } from "@/lib/auth";
+import { getAccess, getMe } from "@/lib/auth";
 import { supabase } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -18,6 +18,7 @@ type Turn = { role: "user" | "assistant"; text: string };
 
 export async function POST(req: Request) {
   const me = await getMe();
+  if (!(await getAccess()).keys.has("assistant")) return new Response("ليس لديك صلاحية للمساعد.", { status: 403 });
   if (!aiReady()) return new Response("مفتاح الذكاء الاصطناعي غير مضاف بعد. المدير يضيف ANTHROPIC_API_KEY بإعدادات Vercel.", { status: 503 });
   const db = await supabase();
   const { data: st } = await db.from("settings").select("ai_enabled, ai_monthly_limit").eq("id", 1).maybeSingle();

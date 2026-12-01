@@ -1,5 +1,5 @@
 import { AI_BETAS, AI_MODEL, ai, aiError, aiReady } from "@/lib/ai";
-import { getMe } from "@/lib/auth";
+import { getAccess, getMe } from "@/lib/auth";
 import { SCAN_PROMPT, SCAN_SCHEMA, type ScanResult } from "@/lib/scan";
 import { supabase } from "@/lib/supabase/server";
 
@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 export async function POST(req: Request) {
   const me = await getMe();
-  if (me.role === "operator") return json({ error: "ليس لديك صلاحية." }, 403);
+  if (me.role === "operator" || !(await getAccess()).keys.has("assistant")) return json({ error: "ليس لديك صلاحية." }, 403);
   if (!aiReady()) return json({ error: "مفتاح الذكاء الاصطناعي غير مضاف بعد. المدير يضيف ANTHROPIC_API_KEY بإعدادات Vercel." }, 503);
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
