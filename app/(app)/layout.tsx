@@ -6,7 +6,7 @@ import { PageTitle, Sidebar, type NavGroup } from "@/components/nav";
 import { Mark } from "@/components/letterhead";
 import { getAlerts } from "@/lib/alerts";
 import { getBrand } from "@/lib/brand";
-import { getAccess, getMe } from "@/lib/auth";
+import { getAccess, getMe, type Me } from "@/lib/auth";
 import { SECTIONS } from "@/lib/perms";
 import { ROLE } from "@/lib/labels";
 import { signOut } from "../login/actions";
@@ -14,8 +14,8 @@ import { signOut } from "../login/actions";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await getMe();
   const r = me.role;
-  const [alerts, brand, access] = await Promise.all([getAlerts(me), getBrand(), getAccess()]);
-  const bad = alerts.filter((a) => a.level === "bad").length;
+  // التنبيهات تتحمل بالخلفية (Suspense) حتى ما تأخر فتح الصفحة
+  const [brand, access] = await Promise.all([getBrand(), getAccess()]);
   // القائمة من نفس جدول الأقسام اللي تنفحص بيه الصلاحيات (lib/perms.ts)
   const groups: NavGroup[] = SECTIONS.map((g) => ({
     title: g.title,
@@ -56,10 +56,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="content">
         <header className="topbar noprint">
           <PageTitle groups={groups} />
-          <Link href="/alerts" className={`bell ${bad ? "has-bad" : alerts.length ? "has" : ""}`} aria-label={`التنبيهات: ${alerts.length}`} title="التنبيهات">
-            <Icon name="bell" />
-            {alerts.length > 0 && <span className="badge">{alerts.length}</span>}
-          </Link>
+          <Suspense fallback={<BellLink />}>
+            <Bell me={me} />
+          </Suspense>
         </header>
         <main className="wrap">{children}</main>
       </div>
@@ -68,4 +67,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </Suspense>
     </div>
   );
+}
+
+function BellLink({ count = 0, bad = 0 }: { count?: number; bad?: number }) {
+  return (
+    <Link href="/alerts" className={`bell ${bad ? "has-bad" : count ? "has" : ""}`} aria-label={`التنبيهات: ${count}`} title="التنبيهات">
+      <Icon name="bell" />
+      {count > 0 && <span className="badge">{count}</span>}
+    </Link>
+  );
+}
+
+async function Bell({ me }: { me: Me }) {
+  const alerts = await getAlerts(me);
+  return <BellLink count={alerts.length} bad={alerts.filter((a) => a.level === "bad").length} />;
 }

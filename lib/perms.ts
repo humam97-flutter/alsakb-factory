@@ -85,8 +85,14 @@ export const ROLE_INFO: Record<Role, string> = {
   operator: "يحدّث مراحل الشغل ويبلّغ عن الأعطال",
 };
 
+// الـ middleware يمرر نتيجة my_access للصفحات بهذا الرأس حتى ما تنطلب مرتين
+export const ME_HEADER = "x-alsakb-me";
+
 // شنو يرجع من دالة my_access بقاعدة البيانات
 export type AccessRow = {
+  id?: string; // id والاسم والهاتف من ملف 0029
+  full_name?: string;
+  phone?: string;
   role: Role;
   job_id: string | null;
   job_name: string | null;

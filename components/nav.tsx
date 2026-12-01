@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
@@ -31,6 +31,7 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
                 <Link key={it.href} href={it.href} aria-current={isActive(path, it.href) ? "page" : undefined}>
                   <Icon name={it.icon} size={18} />
                   <span>{it.label}</span>
+                  <Pending />
                 </Link>
               ))}
             </div>
@@ -40,6 +41,12 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
       </aside>
     </>
   );
+}
+
+// نقطة تدور جنب القسم اللي انضغط لحد ما تفتح صفحته، حتى يبين إن الضغطة وصلت
+function Pending() {
+  const { pending } = useLinkStatus();
+  return pending ? <span className="link-pending" aria-hidden="true" /> : null;
 }
 
 // عنوان الصفحة الحالية بالشريط العلوي، من نفس عناصر القائمة

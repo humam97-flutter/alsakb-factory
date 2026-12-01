@@ -1,12 +1,27 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { homeFor, legacyAccess, toAccess, type Access, type AccessRow, type Role } from "./perms";
+import { ME_HEADER, homeFor, legacyAccess, toAccess, type Access, type AccessRow, type Role } from "./perms";
 import { supabase } from "./supabase/server";
 
 export { can, type Role } from "./perms";
 export type Me = { id: string; full_name: string; phone: string; role: Role };
 
+// نتيجة my_access اللي مررها الـ middleware لهذا الطلب (بدون أي طلب لقاعدة البيانات)
+const fromMiddleware = cache(async (): Promise<AccessRow | null> => {
+  const raw = (await headers()).get(ME_HEADER);
+  if (!raw) return null;
+  try {
+    const row = JSON.parse(decodeURIComponent(raw)) as AccessRow;
+    return row.id && row.role ? row : null;
+  } catch {
+    return null;
+  }
+});
+
 export const getMe = cache(async (): Promise<Me> => {
+  const row = await fromMiddleware();
+  if (row) return { id: row.id!, full_name: row.full_name ?? "", phone: row.phone ?? "", role: row.role };
   const db = await supabase();
   const {
     data: { user },
@@ -29,6 +44,8 @@ export async function requireRole(check: (r: Role) => boolean) {
 
 // الأقسام اللي يشوفها المستخدم الحالي، ومهامه فقط أو لا
 export const getAccess = cache(async (): Promise<Access> => {
+  const row = await fromMiddleware();
+  if (row) return toAccess(row);
   const me = await getMe();
   const db = await supabase();
   const { data, error } = await db.rpc("my_access");
