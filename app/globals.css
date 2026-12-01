@@ -51,6 +51,9 @@ a { color: inherit; }
 .side-nav a:hover { background: rgba(255,255,255,.05); color: #fff; }
 .side-nav a[aria-current="page"] { background: var(--steel-2); color: #fff; box-shadow: inset -3px 0 0 var(--accent); }
 .side-nav a[aria-current="page"] .ic { color: var(--accent); }
+.link-pending { margin-inline-start: auto; opacity: 0; animation: spin .7s linear infinite, fadein .15s .12s forwards; width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: var(--accent); }
+@keyframes fadein { to { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
 .side-foot { padding: 12px; border-top: 1px solid rgba(255,255,255,.06); }
 .me { display: flex; align-items: center; gap: 10px; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--steel-2); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 13px; flex: none; border: 1px solid rgba(255,255,255,.1); }
@@ -431,3 +434,7 @@ mark.blank { color: inherit; }
 .perm-grid label.off { color: var(--muted); cursor: not-allowed; }
 .perm-grid label small { color: var(--muted); font-size: 11.5px; margin-inline-start: auto; }
 .perm-grid label.changed b { color: var(--accent); }
+
+/* هياكل التحميل تطلع بهدوء حتى ما ترمش بالصفحات السريعة */
+.sk-page { animation: skin .2s .08s both; }
+@keyframes skin { from { opacity: 0; } }

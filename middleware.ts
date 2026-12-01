@@ -1,8 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { homeFor, sectionFor, toAccess, type AccessRow } from "./lib/perms";
+import { ME_HEADER, homeFor, sectionFor, toAccess, type AccessRow } from "./lib/perms";
 
 export async function middleware(request: NextRequest) {
+  // هذا الرأس يكتبه الـ middleware بس، فنشيل أي نسخة جاية من المتصفح
+  request.headers.delete(ME_HEADER);
   let response = NextResponse.next({ request });
   const client = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {
@@ -14,21 +16,39 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  const {
-    data: { user },
-  } = await client.auth.getUser();
-  const isLogin = request.nextUrl.pathname.startsWith("/login");
-  if (!user && !isLogin) return NextResponse.redirect(new URL("/login", request.url));
-  if (user && isLogin && !request.nextUrl.searchParams.has("error")) return NextResponse.redirect(new URL("/", request.url));
-
-  // صلاحية القسم: تنفحص هنا لكل طلب (فتح صفحة أو حفظ نموذج)، مو بس بالقائمة
   const path = request.nextUrl.pathname;
-  const section = user && !isLogin && !path.startsWith("/api/") ? sectionFor(path) : null;
-  if (section) {
+  const isLogin = path.startsWith("/login");
+  const isApi = path.startsWith("/api/");
+
+  // طلب واحد بدل اثنين: دالة my_access تتحقق من التوكن (قاعدة البيانات ترفض التوكن المزور أو المنتهي)
+  // وترجع المستخدم وصلاحياته سوية. إذا فشلت لأي سبب نرجع للفحص الكامل عند Supabase.
+  const {
+    data: { session },
+  } = await client.auth.getSession();
+  let loggedIn = false;
+  let row: AccessRow | null = null;
+  if (session && !isApi && !isLogin) {
     const { data, error } = await client.rpc("my_access");
-    // بدون ملف 0028 أو بدون ملف شخصي: تبقى فحوصات الصفحات القديمة
-    if (!error && data) {
-      const access = toAccess(data as AccessRow);
+    if (!error) {
+      loggedIn = true;
+      row = (data as AccessRow | null) ?? null;
+    }
+  }
+  if (session && !loggedIn) {
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    loggedIn = !!user;
+  }
+
+  if (!loggedIn && !isLogin) return NextResponse.redirect(new URL("/login", request.url));
+  if (loggedIn && isLogin && !request.nextUrl.searchParams.has("error")) return NextResponse.redirect(new URL("/", request.url));
+
+  if (row) {
+    // صلاحية القسم: تنفحص هنا لكل طلب (فتح صفحة أو حفظ نموذج)، مو بس بالقائمة
+    const section = sectionFor(path);
+    if (section) {
+      const access = toAccess(row);
       if (!access.keys.has(section.key)) {
         const home = homeFor(access);
         if (home !== path) {
@@ -39,6 +59,13 @@ export async function middleware(request: NextRequest) {
           return res;
         }
       }
+    }
+    // نمرر المستخدم للصفحة حتى ما تعيد نفس الطلبات (lib/auth.ts)
+    if (row.id) {
+      request.headers.set(ME_HEADER, encodeURIComponent(JSON.stringify(row)));
+      const res = NextResponse.next({ request });
+      response.cookies.getAll().forEach((c) => res.cookies.set(c));
+      return res;
     }
   }
   return response;

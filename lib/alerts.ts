@@ -57,117 +57,140 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
       href: `/documents/${d.id}`,
     });
   }
-  if (invoices.data?.length) {
-    const ids = invoices.data.map((i) => i.id);
-    const { data: tot } = await db.from("invoice_totals").select("invoice_id, balance").in("invoice_id", ids).gt("balance", 0);
-    const bal = new Map((tot ?? []).map((x) => [x.invoice_id, Number(x.balance)]));
-    for (const i of invoices.data.filter((i) => bal.has(i.id))) {
-      const c = i.customer as unknown as { name: string };
-      out.push({ level: "bad", group: "ديون الزبائن", text: `فاتورة #${i.no} ${c.name}: باقي ${money(bal.get(i.id), i.currency)} من ${i.due_date}`, href: `/sales/invoices/${i.id}` });
-    }
-  }
-  if (purchases.data?.length) {
-    const ids = purchases.data.map((i) => i.id);
-    const { data: tot } = await db.from("purchase_totals").select("invoice_id, balance").in("invoice_id", ids).gt("balance", 0);
-    const bal = new Map((tot ?? []).map((x) => [x.invoice_id, Number(x.balance)]));
-    for (const i of purchases.data.filter((i) => bal.has(i.id))) {
-      const s = i.supplier as unknown as { name: string };
-      out.push({ level: i.due_date! < t ? "bad" : "warn", group: "تسديد الموردين", text: `${s.name} #${i.no}: ${money(bal.get(i.id), i.currency)} موعده ${i.due_date}`, href: `/purchases/invoices/${i.id}` });
-    }
-  }
-  // طلبات مواد تنتظر أمين المخزن
-  if (can.stock(r)) {
-    const { data: mr } = await db.from("material_requests").select("id, no, needed_by").eq("status", "pending");
-    for (const x of mr ?? []) {
-      const late = x.needed_by && x.needed_by <= t;
-      out.push({ level: late ? "bad" : "warn", group: "طلبات المواد", text: `طلب مواد #${x.no} ينتظر موافقتك${x.needed_by ? ` (مطلوب قبل ${x.needed_by})` : ""}`, href: `/stock/requests/${x.id}` });
-    }
-  }
-  // صكوك تستحق خلال 3 أيام أو فات موعدها، وصكوك راجعة
-  if (can.finance(r)) {
-    const { data: cq } = await db.from("cheques").select("id, direction, no, amount, currency, due_date, status, customer:customers(name), supplier:suppliers(name)")
-      .or(`and(status.in.(pending,deposited),due_date.lte.${addDays(t, 3)}),status.eq.bounced`);
-    for (const c of cq ?? []) {
-      const who = ((c.customer ?? c.supplier) as unknown as { name: string } | null)?.name ?? "";
-      const bounced = c.status === "bounced";
-      out.push({
-        level: bounced || c.due_date < t ? "bad" : "warn",
-        group: "الصكوك",
-        text: `${c.direction === "in" ? "صك وارد من" : "صك صادر إلى"} ${who} رقم ${c.no} بـ ${money(c.amount, c.currency)}: ${bounced ? "راجع" : (c.due_date < t ? "فات استحقاقه " : "يستحق ") + c.due_date}`,
-        href: "/accounts/cheques",
-      });
-    }
-  }
-  // أوامر شغالة كلفتها عبرت سعر بيعها
-  if (can.finance(r)) {
-    const { data: open } = await db.from("work_orders").select("id, no, product").in("status", ["new", "in_progress", "on_hold"]);
-    if (open?.length) {
-      const { data: wc } = await db.from("work_order_costs").select("order_id, cost_total, price, currency").in("order_id", open.map((o) => o.id)).gt("price", 0);
-      const byId = new Map(open.map((o) => [o.id, o]));
-      for (const c of wc ?? []) {
-        if (Number(c.cost_total) <= Number(c.price)) continue;
-        const o = byId.get(c.order_id)!;
-        out.push({ level: "bad", group: "كلفة الأوامر", text: `#${o.no} ${o.product}: الكلفة ${money(c.cost_total, c.currency)} عبرت السعر ${money(c.price, c.currency)}`, href: "/accounts/jobs" });
+  // كل قسم من هذي يحتاج طلب ثاني لقاعدة البيانات؛ نشغلها كلها سوية بدل وحدة ورا وحدة
+  const steps: ((out: AlertItem[]) => Promise<void>)[] = [
+    async (out: AlertItem[]) => {
+      if (invoices.data?.length) {
+        const ids = invoices.data.map((i) => i.id);
+        const { data: tot } = await db.from("invoice_totals").select("invoice_id, balance").in("invoice_id", ids).gt("balance", 0);
+        const bal = new Map((tot ?? []).map((x) => [x.invoice_id, Number(x.balance)]));
+        for (const i of invoices.data.filter((i) => bal.has(i.id))) {
+          const c = i.customer as unknown as { name: string };
+          out.push({ level: "bad", group: "ديون الزبائن", text: `فاتورة #${i.no} ${c.name}: باقي ${money(bal.get(i.id), i.currency)} من ${i.due_date}`, href: `/sales/invoices/${i.id}` });
+        }
       }
-    }
-  }
-  // قص هدره عالي خلال آخر 7 أيام
-  if (can.production(r)) {
-    const [{ data: cs }, { data: st }] = await Promise.all([
-      db.from("cut_plans").select("id, plate_kg, scrap_kg, loss_value, order:work_orders(no)").eq("status", "done").gte("done_at", addDays(t, -7)),
-      db.from("settings").select("loss_alert_pct").eq("id", 1).maybeSingle(),
-    ]);
-    const lim = Number(st?.loss_alert_pct ?? 20);
-    for (const c of cs ?? []) {
-      const waste = Number(c.plate_kg) ? (Number(c.scrap_kg) / Number(c.plate_kg)) * 100 : 0;
-      if (waste > lim) {
-        const o = c.order as unknown as { no: number };
-        out.push({ level: "warn", group: "القص", text: `أمر #${o?.no}: هدر ${waste.toFixed(0)}% بلوح واحد (${money(c.loss_value)})`, href: `/cutting/plans/${c.id}` });
+    },
+    async (out: AlertItem[]) => {
+      if (purchases.data?.length) {
+        const ids = purchases.data.map((i) => i.id);
+        const { data: tot } = await db.from("purchase_totals").select("invoice_id, balance").in("invoice_id", ids).gt("balance", 0);
+        const bal = new Map((tot ?? []).map((x) => [x.invoice_id, Number(x.balance)]));
+        for (const i of purchases.data.filter((i) => bal.has(i.id))) {
+          const s = i.supplier as unknown as { name: string };
+          out.push({ level: i.due_date! < t ? "bad" : "warn", group: "تسديد الموردين", text: `${s.name} #${i.no}: ${money(bal.get(i.id), i.currency)} موعده ${i.due_date}`, href: `/purchases/invoices/${i.id}` });
+        }
       }
-    }
-  }
-  // الجودة: مؤهلات لحام تنتهي، حالات عدم مطابقة مفتوحة، لحامات تحتاج تصليح
-  if (can.production(r)) {
-    const [{ data: qs }, { data: nc }, { data: rep }] = await Promise.all([
-      db.from("welder_quals").select("id, process, expires_on, worker:workers(full_name)").lte("expires_on", addDays(t, 30)).gte("expires_on", addDays(t, -60)),
-      db.from("ncrs").select("id").eq("status", "open"),
-      db.from("welds").select("order_id, code, order:work_orders(no)").eq("status", "repair"),
-    ]);
-    for (const q of qs ?? []) {
-      const w = q.worker as unknown as { full_name: string };
-      out.push({ level: q.expires_on! < t ? "bad" : "warn", group: "الجودة", text: `مؤهل ${w?.full_name} (${q.process}) ${q.expires_on! < t ? "انتهى" : "ينتهي"} ${q.expires_on}`, href: "/quality" });
-    }
-    if (nc?.length) out.push({ level: "warn", group: "الجودة", text: `${nc.length} حالة عدم مطابقة مفتوحة`, href: "/quality/ncr" });
-    const byOrder = new Map<string, { no: number; codes: string[] }>();
-    for (const w of rep ?? []) {
-      const e = byOrder.get(w.order_id) ?? { no: (w.order as unknown as { no: number })?.no, codes: [] };
-      e.codes.push(w.code);
-      byOrder.set(w.order_id, e);
-    }
-    for (const [oid, e] of byOrder) out.push({ level: "bad", group: "الجودة", text: `أمر #${e.no}: لحامات تحتاج تصليح ${e.codes.join("، ")}`, href: `/orders/${oid}/qa` });
-  }
-  // المشاريع: خطابات ضمان تنتهي، ومناقصات قرب موعدها
-  if (can.finance(r)) {
-    const [{ data: gs }, { data: tn }] = await Promise.all([
-      db.from("guarantees").select("id, kind, bank, expires_on, project:projects(name)").eq("status", "active").lte("expires_on", addDays(t, 30)),
-      db.from("tenders").select("id, no, title, submit_due").eq("status", "preparing").lte("submit_due", addDays(t, 7)).gte("submit_due", t),
-    ]);
-    for (const g of gs ?? []) {
-      const pn = (g.project as unknown as { name: string } | null)?.name;
-      out.push({ level: g.expires_on! < t ? "bad" : "warn", group: "المشاريع", text: `خطاب ضمان ${g.bank ?? ""}${pn ? ` (${pn})` : ""} ${g.expires_on! < t ? "انتهى" : "ينتهي"} ${g.expires_on}`, href: "/projects/guarantees" });
-    }
-    for (const x of tn ?? []) out.push({ level: "warn", group: "المشاريع", text: `مناقصة #${x.no} ${x.title}: آخر موعد ${x.submit_due}`, href: "/projects/tenders" });
-  }
-  // التخطيط: مراحل خلص وقتها المخطط وما خلصت
-  if (can.production(r)) {
-    const { data: behind } = await db.from("work_order_stages").select("order_id, name, plan_end, order:work_orders!inner(no, status)").neq("status", "done").lt("plan_end", t).in("order.status", ["new", "in_progress"]);
-    const byOrder = new Map<string, { no: number; names: string[] }>();
-    for (const s of behind ?? []) {
-      const e = byOrder.get(s.order_id) ?? { no: (s.order as unknown as { no: number })?.no, names: [] };
-      e.names.push(s.name);
-      byOrder.set(s.order_id, e);
-    }
-    for (const [oid, e] of byOrder) out.push({ level: "warn", group: "التخطيط", text: `أمر #${e.no}: متأخر عن الخطة (${e.names.join("، ")})`, href: `/production/plan/${oid}` });
-  }
+    },
+    async (out: AlertItem[]) => {
+      // طلبات مواد تنتظر أمين المخزن
+      if (can.stock(r)) {
+        const { data: mr } = await db.from("material_requests").select("id, no, needed_by").eq("status", "pending");
+        for (const x of mr ?? []) {
+          const late = x.needed_by && x.needed_by <= t;
+          out.push({ level: late ? "bad" : "warn", group: "طلبات المواد", text: `طلب مواد #${x.no} ينتظر موافقتك${x.needed_by ? ` (مطلوب قبل ${x.needed_by})` : ""}`, href: `/stock/requests/${x.id}` });
+        }
+      }
+    },
+    async (out: AlertItem[]) => {
+      // صكوك تستحق خلال 3 أيام أو فات موعدها، وصكوك راجعة
+      if (can.finance(r)) {
+        const { data: cq } = await db.from("cheques").select("id, direction, no, amount, currency, due_date, status, customer:customers(name), supplier:suppliers(name)")
+          .or(`and(status.in.(pending,deposited),due_date.lte.${addDays(t, 3)}),status.eq.bounced`);
+        for (const c of cq ?? []) {
+          const who = ((c.customer ?? c.supplier) as unknown as { name: string } | null)?.name ?? "";
+          const bounced = c.status === "bounced";
+          out.push({
+            level: bounced || c.due_date < t ? "bad" : "warn",
+            group: "الصكوك",
+            text: `${c.direction === "in" ? "صك وارد من" : "صك صادر إلى"} ${who} رقم ${c.no} بـ ${money(c.amount, c.currency)}: ${bounced ? "راجع" : (c.due_date < t ? "فات استحقاقه " : "يستحق ") + c.due_date}`,
+            href: "/accounts/cheques",
+          });
+        }
+      }
+    },
+    async (out: AlertItem[]) => {
+      // أوامر شغالة كلفتها عبرت سعر بيعها
+      if (can.finance(r)) {
+        const { data: open } = await db.from("work_orders").select("id, no, product").in("status", ["new", "in_progress", "on_hold"]);
+        if (open?.length) {
+          const { data: wc } = await db.from("work_order_costs").select("order_id, cost_total, price, currency").in("order_id", open.map((o) => o.id)).gt("price", 0);
+          const byId = new Map(open.map((o) => [o.id, o]));
+          for (const c of wc ?? []) {
+            if (Number(c.cost_total) <= Number(c.price)) continue;
+            const o = byId.get(c.order_id)!;
+            out.push({ level: "bad", group: "كلفة الأوامر", text: `#${o.no} ${o.product}: الكلفة ${money(c.cost_total, c.currency)} عبرت السعر ${money(c.price, c.currency)}`, href: "/accounts/jobs" });
+          }
+        }
+      }
+    },
+    async (out: AlertItem[]) => {
+      // قص هدره عالي خلال آخر 7 أيام
+      if (can.production(r)) {
+        const [{ data: cs }, { data: st }] = await Promise.all([
+          db.from("cut_plans").select("id, plate_kg, scrap_kg, loss_value, order:work_orders(no)").eq("status", "done").gte("done_at", addDays(t, -7)),
+          db.from("settings").select("loss_alert_pct").eq("id", 1).maybeSingle(),
+        ]);
+        const lim = Number(st?.loss_alert_pct ?? 20);
+        for (const c of cs ?? []) {
+          const waste = Number(c.plate_kg) ? (Number(c.scrap_kg) / Number(c.plate_kg)) * 100 : 0;
+          if (waste > lim) {
+            const o = c.order as unknown as { no: number };
+            out.push({ level: "warn", group: "القص", text: `أمر #${o?.no}: هدر ${waste.toFixed(0)}% بلوح واحد (${money(c.loss_value)})`, href: `/cutting/plans/${c.id}` });
+          }
+        }
+      }
+    },
+    async (out: AlertItem[]) => {
+      // الجودة: مؤهلات لحام تنتهي، حالات عدم مطابقة مفتوحة، لحامات تحتاج تصليح
+      if (can.production(r)) {
+        const [{ data: qs }, { data: nc }, { data: rep }] = await Promise.all([
+          db.from("welder_quals").select("id, process, expires_on, worker:workers(full_name)").lte("expires_on", addDays(t, 30)).gte("expires_on", addDays(t, -60)),
+          db.from("ncrs").select("id").eq("status", "open"),
+          db.from("welds").select("order_id, code, order:work_orders(no)").eq("status", "repair"),
+        ]);
+        for (const q of qs ?? []) {
+          const w = q.worker as unknown as { full_name: string };
+          out.push({ level: q.expires_on! < t ? "bad" : "warn", group: "الجودة", text: `مؤهل ${w?.full_name} (${q.process}) ${q.expires_on! < t ? "انتهى" : "ينتهي"} ${q.expires_on}`, href: "/quality" });
+        }
+        if (nc?.length) out.push({ level: "warn", group: "الجودة", text: `${nc.length} حالة عدم مطابقة مفتوحة`, href: "/quality/ncr" });
+        const byOrder = new Map<string, { no: number; codes: string[] }>();
+        for (const w of rep ?? []) {
+          const e = byOrder.get(w.order_id) ?? { no: (w.order as unknown as { no: number })?.no, codes: [] };
+          e.codes.push(w.code);
+          byOrder.set(w.order_id, e);
+        }
+        for (const [oid, e] of byOrder) out.push({ level: "bad", group: "الجودة", text: `أمر #${e.no}: لحامات تحتاج تصليح ${e.codes.join("، ")}`, href: `/orders/${oid}/qa` });
+      }
+    },
+    async (out: AlertItem[]) => {
+      // المشاريع: خطابات ضمان تنتهي، ومناقصات قرب موعدها
+      if (can.finance(r)) {
+        const [{ data: gs }, { data: tn }] = await Promise.all([
+          db.from("guarantees").select("id, kind, bank, expires_on, project:projects(name)").eq("status", "active").lte("expires_on", addDays(t, 30)),
+          db.from("tenders").select("id, no, title, submit_due").eq("status", "preparing").lte("submit_due", addDays(t, 7)).gte("submit_due", t),
+        ]);
+        for (const g of gs ?? []) {
+          const pn = (g.project as unknown as { name: string } | null)?.name;
+          out.push({ level: g.expires_on! < t ? "bad" : "warn", group: "المشاريع", text: `خطاب ضمان ${g.bank ?? ""}${pn ? ` (${pn})` : ""} ${g.expires_on! < t ? "انتهى" : "ينتهي"} ${g.expires_on}`, href: "/projects/guarantees" });
+        }
+        for (const x of tn ?? []) out.push({ level: "warn", group: "المشاريع", text: `مناقصة #${x.no} ${x.title}: آخر موعد ${x.submit_due}`, href: "/projects/tenders" });
+      }
+    },
+    async (out: AlertItem[]) => {
+      // التخطيط: مراحل خلص وقتها المخطط وما خلصت
+      if (can.production(r)) {
+        const { data: behind } = await db.from("work_order_stages").select("order_id, name, plan_end, order:work_orders!inner(no, status)").neq("status", "done").lt("plan_end", t).in("order.status", ["new", "in_progress"]);
+        const byOrder = new Map<string, { no: number; names: string[] }>();
+        for (const s of behind ?? []) {
+          const e = byOrder.get(s.order_id) ?? { no: (s.order as unknown as { no: number })?.no, names: [] };
+          e.names.push(s.name);
+          byOrder.set(s.order_id, e);
+        }
+        for (const [oid, e] of byOrder) out.push({ level: "warn", group: "التخطيط", text: `أمر #${e.no}: متأخر عن الخطة (${e.names.join("، ")})`, href: `/production/plan/${oid}` });
+      }
+    },
+  ];
+  const parts = await Promise.all(steps.map(async (f) => { const o: AlertItem[] = []; await f(o); return o; }));
+  for (const p of parts) out.push(...p);
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === "bad" ? -1 : 1));
 }
