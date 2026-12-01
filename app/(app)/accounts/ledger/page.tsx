@@ -190,7 +190,7 @@ function BalanceSheet({ list, name, to }: { list: TbLine[]; name: (c: string) =>
           <tfoot><tr><td><b>المجموع</b></td><td className="n num"><b>{money(Q)}</b></td></tr></tfoot>
         </table>
       </div>
-      <p className="meta">الموجودات = المطلوبات + حقوق الملكية. الصفحة القديمة <Link href="/accounts/balance">الميزانية العمومية</Link> تحسب نفس الشي بطريقة مختصرة، وممكن تختلف شوية لأن هاي تحسب الدولار بسعر يوم كل حركة.</p>
+      <p className="meta">الموجودات = المطلوبات + حقوق الملكية. الدولار محسوب بسعر يوم كل حركة، وفرق الصرف داخل بالأرباح.</p>
     </>
   );
 }

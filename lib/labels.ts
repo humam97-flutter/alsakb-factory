@@ -144,7 +144,7 @@ export const PURCHASE_KIND: Record<string, { label: string; tone: Tone; hint: st
 };
 export const STOCK_PURCHASE = ["materials", "consumables"];
 
-export const EXPENSE_CATEGORIES = ["إيجار", "كهرباء وطنية", "مولدة ووقود", "غاز وأوكسجين", "نقل وتحميل", "ضيافة", "صيانة مبنى", "رواتب إدارية", "ضرائب ورسوم", "الضمان الاجتماعي", "اتصالات وإنترنت", "أخرى"];
+export const EXPENSE_CATEGORIES = ["إيجار", "كهرباء وطنية", "مولدة ووقود", "غاز وأوكسجين", "نقل وتحميل", "ضيافة", "صيانة مبنى", "رواتب إدارية", "ضرائب ورسوم", "الضمان الاجتماعي", "اتصالات وإنترنت", "عمولات مصرفية", "أخرى"];
 export const CASH_KIND: Record<string, string> = { opening: "رصيد افتتاحي", deposit: "إيداع", withdraw: "سحب", exchange: "تصريف عملة", transfer: "تحويل" };
 
 export const QC_RESULT: Record<string, Opt> = {
