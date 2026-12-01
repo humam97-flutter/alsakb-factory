@@ -6,57 +6,23 @@ import { PageTitle, Sidebar, type NavGroup } from "@/components/nav";
 import { Mark } from "@/components/letterhead";
 import { getAlerts } from "@/lib/alerts";
 import { getBrand } from "@/lib/brand";
-import { can, getMe } from "@/lib/auth";
+import { getAccess, getMe } from "@/lib/auth";
+import { SECTIONS } from "@/lib/perms";
 import { ROLE } from "@/lib/labels";
 import { signOut } from "../login/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await getMe();
   const r = me.role;
-  const [alerts, brand] = await Promise.all([getAlerts(me), getBrand()]);
+  const [alerts, brand, access] = await Promise.all([getAlerts(me), getBrand(), getAccess()]);
   const bad = alerts.filter((a) => a.level === "bad").length;
-  const groups: NavGroup[] = [
-    { items: [{ href: "/", label: "اللوحة الرئيسية", icon: "home" }, { href: "/assistant", label: "المساعد الذكي", icon: "spark" }] },
-    {
-      title: "التشغيل",
-      items: [
-        { href: "/orders", label: "أوامر العمل", icon: "orders" },
-        { href: "/production", label: "الإنتاج والتخطيط", icon: "factory" },
-        ...(can.stages(r) ? [{ href: "/floor", label: "شاشة الورشة", icon: "clock" }] : []),
-        { href: "/cutting", label: "القص والألواح", icon: "cut" },
-        { href: "/tools/engineering", label: "الحاسبات الهندسية", icon: "calc" },
-        { href: "/quality", label: "الجودة واللحام", icon: "check" },
-        { href: "/machines", label: "المكائن", icon: "machine" },
-        { href: "/maintenance", label: "الصيانة", icon: "wrench" },
-        { href: "/stock", label: "المخزن", icon: "stock" },
-        ...(can.requests(r) ? [{ href: "/deliveries", label: "وصولات التسليم", icon: "docs" }] : []),
-        ...(can.attendance(r) ? [{ href: "/workers", label: "العمال", icon: "workers" }] : []),
-      ],
-    },
-    {
-      title: "المالية",
-      items: [
-        ...(can.finance(r) ? [{ href: "/projects", label: "المشاريع والمناقصات", icon: "briefcase" }] : []),
-        ...(can.finance(r) ? [{ href: "/sales", label: "المبيعات", icon: "sales" }] : []),
-        ...(can.requests(r) ? [{ href: "/purchases", label: "المشتريات", icon: "cart" }] : []),
-        ...(can.finance(r) ? [{ href: "/payroll", label: "الرواتب", icon: "money" }] : []),
-        ...(can.finance(r) ? [{ href: "/accounts", label: "الحسابات", icon: "wallet" }] : []),
-        ...(can.finance(r) ? [{ href: "/assets", label: "الأصول", icon: "asset" }] : []),
-        ...(can.finance(r) ? [{ href: "/construction", label: "حسابات البناء", icon: "build" }] : []),
-      ],
-    },
-    {
-      title: "الإدارة",
-      items: [
-        ...(can.docs(r) ? [{ href: "/documents", label: "المستندات", icon: "docs" }] : []),
-        { href: "/tools/weight", label: "حاسبة الوزن", icon: "scale" },
-        ...(can.finance(r) || can.stock(r) || can.production(r) ? [{ href: "/import", label: "استيراد من Excel", icon: "import" }] : []),
-        ...(can.users(r) ? [{ href: "/users", label: "المستخدمون", icon: "users" }] : []),
-        ...(can.users(r) ? [{ href: "/audit", label: "سجل التعديلات", icon: "history" }] : []),
-        ...(can.users(r) ? [{ href: "/settings", label: "الإعدادات", icon: "settings" }] : []),
-      ],
-    },
-  ].filter((g) => g.items.length);
+  // القائمة من نفس جدول الأقسام اللي تنفحص بيه الصلاحيات (lib/perms.ts)
+  const groups: NavGroup[] = SECTIONS.map((g) => ({
+    title: g.title,
+    items: g.items
+      .filter((it) => access.keys.has(it.key) && (it.key !== "tasks" || !!access.workerId || access.ownOnly))
+      .map(({ href, label, icon }) => ({ href, label, icon })),
+  })).filter((g) => g.items.length);
   const initials = me.full_name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("");
 
   return (
@@ -77,7 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="avatar" aria-hidden="true">{initials}</span>
             <span className="me-txt">
               <b>{me.full_name}</b>
-              <small>{ROLE[r]}</small>
+              <small>{access.jobName ?? ROLE[r]}</small>
             </span>
             <form action={signOut}>
               <button type="submit" className="icon-btn" aria-label="تسجيل الخروج" title="تسجيل الخروج">
