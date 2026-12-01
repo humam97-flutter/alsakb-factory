@@ -11,7 +11,7 @@ const TABLES = [
   "customers", "quotes", "quote_lines", "invoices", "invoice_lines", "customer_payments",
   "suppliers", "purchase_requests", "purchase_invoices", "purchase_lines", "supplier_payments",
   "partners", "partner_moves", "custody", "expenses", "cash_entries", "cash_counts", "expense_budgets", "money_accounts", "cheques", "credit_notes", "stock_vouchers", "assets", "stores", "material_requests", "material_request_lines", "build_projects", "build_entries",
-  "payment_deductions", "usd_rates", "gl_accounts", "journal_entries", "journal_lines", "ss_lines", "delivery_notes", "delivery_lines", "audit_log",
+  "payment_deductions", "usd_rates", "gl_accounts", "journal_entries", "journal_lines", "ss_lines", "delivery_notes", "delivery_lines", "bank_lines", "audit_log",
 ] as const;
 
 export const maxDuration = 60;
