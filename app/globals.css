@@ -414,3 +414,11 @@ textarea.letter-text { font-size: 15px; line-height: 1.9; min-height: 320px; }
 .letter-box > summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
 .letter-preview { margin-bottom: 6px; }
 mark.blank { color: inherit; }
+
+/* ملف المشروع المطبوع */
+.pfile .pf-title { font-family: var(--f-display); font-size: 20px; margin: 4px 0 14px; text-align: center; }
+.pfile .pf-h { font-size: 15px; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #222; }
+.pfile table { width: 100%; font-size: 13px; }
+.pfile table th, .pfile table td { padding: 6px 8px; }
+.pfile tbody th { background: #f5f6f8; width: 16%; font-weight: 600; text-align: start; }
+@media print { .pfile .brk { break-before: page; } .pfile tr { break-inside: avoid; } }

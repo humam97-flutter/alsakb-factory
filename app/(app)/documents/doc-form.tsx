@@ -6,11 +6,13 @@ import { saveDocument } from "./actions";
 export function DocForm({
   d,
   orders,
+  projects = [],
   defaults = {},
   replyTo,
 }: {
   d: Record<string, any> | null;
   orders: { id: string; no: number; product: string }[];
+  projects?: { id: string; no: number; name: string }[];
   defaults?: Record<string, string | undefined>;
   replyTo?: { id: string; ref_no: string; subject: string } | null;
 }) {
@@ -38,6 +40,12 @@ export function DocForm({
           label="مرتبط بأمر عمل"
           options={Object.fromEntries(orders.map((o) => [o.id, `#${o.no} · ${o.product}`]))}
           value={v("order_id")}
+        />
+        <Select
+          name="project_id"
+          label="مرتبط بمشروع"
+          options={Object.fromEntries(projects.map((p) => [p.id, `#${p.no} · ${p.name}`]))}
+          value={v("project_id")}
         />
         <Input name="starts_on" label="يبدأ من (للعقود والإجازات)" value={v("starts_on")} type="date" />
         <Input name="expires_on" label="ينتهي في" value={v("expires_on")} type="date" />

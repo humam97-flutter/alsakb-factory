@@ -32,6 +32,8 @@ export function OrderForm({
           {(customers ?? []).map((c) => <option key={c} value={c} />)}
         </datalist>
         <Input name="client_phone" label="هاتف الزبون" value={order?.client_phone} type="tel" />
+        <Input name="po_no" label="رقم طلب الزبون (PO)" value={order?.po_no} />
+        <Input name="drawing_ref" label="رقم خريطة الزبون" value={order?.drawing_ref} />
         <Input name="qty" label="الكمية" value={order?.qty} type="number" />
         <Select name="unit" label="الوحدة" options={UNITS} value={order?.unit} />
         <Select name="status" label="الحالة" options={labels(ORDER_STATUS)} value={order?.status ?? "new"} blank={false} />

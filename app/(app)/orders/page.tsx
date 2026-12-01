@@ -18,7 +18,7 @@ export default async function OrdersPage({ searchParams }: PageProps) {
     .range(pg.from, pg.to);
   if (status) query = query.eq("status", status);
   else query = query.not("status", "in", "(delivered,cancelled)");
-  if (q) query = query.or(`product.ilike.%${q}%,client.ilike.%${q}%`);
+  if (q) query = query.or(`product.ilike.%${q}%,client.ilike.%${q}%,po_no.ilike.%${q}%,drawing_ref.ilike.%${q}%`);
   const { data: ordersAll } = await query;
   const { rows: orders, more } = cut(ordersAll);
   const t = today();
@@ -28,7 +28,7 @@ export default async function OrdersPage({ searchParams }: PageProps) {
       <Alert error={error} />
       <form className="bar" method="get">
         <h2>أوامر العمل</h2>
-        <input name="q" type="search" placeholder="بحث بالمنتج أو الزبون" defaultValue={q} aria-label="بحث" />
+        <input name="q" type="search" placeholder="بحث بالمنتج، الزبون، رقم الطلب أو الخريطة" defaultValue={q} aria-label="بحث" />
         <select name="status" defaultValue={status ?? ""} aria-label="الحالة">
           <option value="">المفتوحة</option>
           {Object.entries(ORDER_STATUS).map(([k, v]) => (

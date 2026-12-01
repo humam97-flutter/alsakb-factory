@@ -26,6 +26,7 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
     db.from("machines").select("id, code, name"),
     db.from("workers").select("id, full_name").eq("active", true).order("full_name"),
   ]);
+  const { data: drws } = await db.from("drawings").select("id, no, title, customer_ref").eq("order_id", id).order("no");
   const { data: cuts } = await db.from("cut_plans").select("material_cost").eq("order_id", id).eq("status", "done");
   const plateCost = (cuts ?? []).reduce((a, c) => a + Number(c.material_cost), 0);
   const { data: est } = can.finance(me.role) ? await db.from("estimates").select("id, no").eq("order_id", id).maybeSingle() : { data: null };
@@ -44,6 +45,8 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
   const info: [string, React.ReactNode][] = [
     ["الزبون", o.client],
     ["هاتف الزبون", o.client_phone],
+    ["رقم طلب الزبون", o.po_no && <span className="num" key="po">{o.po_no}</span>],
+    ["رقم خريطة الزبون", o.drawing_ref && <span className="num" key="dw">{o.drawing_ref}</span>],
     ["الكمية", o.qty ? `${num(o.qty)} ${o.unit ?? ""}` : null],
     ["تاريخ البدء", o.start_date],
     ["موعد التسليم", o.due_date],
@@ -127,6 +130,14 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
         <div className="panel" style={{ marginTop: 10, whiteSpace: "pre-wrap" }}>
           {o.notes}
         </div>
+      )}
+
+      {drws && drws.length > 0 && (
+        <p className="meta" style={{ marginTop: 10 }}>
+          المخططات: {drws.map((w, i) => (
+            <span key={w.id}>{i > 0 && "، "}<span className="num">م{w.no}</span> {w.title}{w.customer_ref && <> (<span className="num">{w.customer_ref}</span>)</>}</span>
+          ))}
+        </p>
       )}
 
       <OrderFiles orderId={o.id} canEdit={can.production(me.role)} />

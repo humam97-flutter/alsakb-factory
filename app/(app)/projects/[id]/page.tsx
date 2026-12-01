@@ -51,9 +51,11 @@ export default async function ProjectPage({ params, searchParams }: IdPageProps)
       <div className="bar">
         <h2>مشروع #{p.no} · {p.name}</h2>
         <span className={`pill tone-${PROJECT_STATUS[p.status]?.tone}`}>{PROJECT_STATUS[p.status]?.label}</span>
+        <Link className="btn ghost noprint" href={`/projects/${id}/print`}>طباعة ملف المشروع</Link>
+        <Link className="btn ghost noprint" href={`/documents/new?kind=outgoing&project=${id}`}>+ كتاب للمشروع</Link>
       </div>
       <p className="meta">
-        {(p.customer as { name: string } | null)?.name}{p.contract_no ? ` · عقد ${p.contract_no}` : ""}{p.start_date ? ` · ${p.start_date} ← ${p.end_date ?? ""}` : ""}{p.manager ? ` · ${p.manager}` : ""}
+        {(p.customer as { name: string } | null)?.name}{p.contract_no ? ` · عقد ${p.contract_no}` : ""}{p.po_no ? ` · طلب الزبون ${p.po_no}` : ""}{p.start_date ? ` · ${p.start_date} ← ${p.end_date ?? ""}` : ""}{p.manager ? ` · ${p.manager}` : ""}
       </p>
       <div className="kpis">
         <div className="kpi"><span>قيمة العقد</span><b>{money(cv, cur)}</b></div>
