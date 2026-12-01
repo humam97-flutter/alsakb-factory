@@ -44,7 +44,7 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
   if ((maint.data?.length ?? 0) > 0) out.push({ level: "warn", group: "الصيانة", text: `${maint.data!.length} عطل مفتوح`, href: "/maintenance" });
   if (can.stock(r) || can.finance(r) || can.production(r)) {
     for (const m of (materials.data ?? []).filter((m) => Number(m.qty) <= Number(m.min_qty))) {
-      out.push({ level: Number(m.qty) <= 0 ? "bad" : "warn", group: "المخزن", text: `${m.name}${m.spec ? " " + m.spec : ""}: باقي ${num(m.qty)} ${m.unit}`, href: "/purchases/requests" });
+      out.push({ level: Number(m.qty) <= 0 ? "bad" : "warn", group: "المخزن", text: `${m.name}${m.spec ? " " + m.spec : ""}: باقي ${num(m.qty)} ${m.unit}`, href: "/stock/reorder" });
     }
   }
   if ((reqs.data?.length ?? 0) > 0) out.push({ level: "warn", group: "المشتريات", text: `${reqs.data!.length} طلب شراء ينتظر موافقتك`, href: "/purchases/requests" });
@@ -96,6 +96,19 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
         text: `${c.direction === "in" ? "صك وارد من" : "صك صادر إلى"} ${who} رقم ${c.no} بـ ${money(c.amount, c.currency)}: ${bounced ? "راجع" : (c.due_date < t ? "فات استحقاقه " : "يستحق ") + c.due_date}`,
         href: "/accounts/cheques",
       });
+    }
+  }
+  // أوامر شغالة كلفتها عبرت سعر بيعها
+  if (can.finance(r)) {
+    const { data: open } = await db.from("work_orders").select("id, no, product").in("status", ["new", "in_progress", "on_hold"]);
+    if (open?.length) {
+      const { data: wc } = await db.from("work_order_costs").select("order_id, cost_total, price, currency").in("order_id", open.map((o) => o.id)).gt("price", 0);
+      const byId = new Map(open.map((o) => [o.id, o]));
+      for (const c of wc ?? []) {
+        if (Number(c.cost_total) <= Number(c.price)) continue;
+        const o = byId.get(c.order_id)!;
+        out.push({ level: "bad", group: "كلفة الأوامر", text: `#${o.no} ${o.product}: الكلفة ${money(c.cost_total, c.currency)} عبرت السعر ${money(c.price, c.currency)}`, href: "/accounts/jobs" });
+      }
     }
   }
   // قص هدره عالي خلال آخر 7 أيام

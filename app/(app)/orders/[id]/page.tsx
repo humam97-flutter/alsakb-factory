@@ -26,6 +26,7 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
     db.from("machines").select("id, code, name"),
     db.from("workers").select("id, full_name").eq("active", true).order("full_name"),
   ]);
+  const { data: dnotes } = await db.from("delivery_notes").select("id, no, day, lines:delivery_lines(qty)").eq("order_id", id).order("no");
   const { data: drws } = await db.from("drawings").select("id, no, title, customer_ref").eq("order_id", id).order("no");
   const { data: cuts } = await db.from("cut_plans").select("material_cost").eq("order_id", id).eq("status", "done");
   const plateCost = (cuts ?? []).reduce((a, c) => a + Number(c.material_cost), 0);
@@ -95,6 +96,11 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
         <Link className="btn ghost" href={`/orders/${o.id}/print`}>
           ورقة الشغل للطباعة
         </Link>
+        {can.requests(me.role) && (
+          <Link className="btn ghost" href={`/deliveries/new?order=${o.id}`}>
+            وصل تسليم
+          </Link>
+        )}
         <a
           className="btn ghost"
           target="_blank"
@@ -246,6 +252,20 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
         </div>
       ) : (
         <div className="empty">لم تُصرف مواد على هذا الأمر بعد. أمين المخزن يسجل الصرف من صفحة المخزن.</div>
+      )}
+
+      {(dnotes ?? []).length > 0 && (
+        <>
+          <h3 className="sec">التسليم{o.qty ? ` · انسلم ${num((dnotes ?? []).reduce((a, d) => a + ((d.lines ?? []) as { qty: number }[]).reduce((b, l) => b + Number(l.qty), 0), 0))} من ${num(o.qty)} ${o.unit ?? ""}` : ""}</h3>
+          <ul className="stages">
+            {(dnotes ?? []).map((d) => (
+              <li key={d.id}>
+                <span className="name"><Link href={`/deliveries/${d.id}`}>وصل تسليم #{d.no}</Link> <span className="meta num">{d.day}</span></span>
+                <span className="meta">{num(((d.lines ?? []) as { qty: number }[]).reduce((b, l) => b + Number(l.qty), 0))}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {can.finance(me.role) && (

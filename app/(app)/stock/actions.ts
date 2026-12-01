@@ -18,6 +18,7 @@ export async function saveMaterial(form: FormData) {
     spec: str(form, "spec"),
     unit: str(form, "unit") ?? "قطعة",
     min_qty: numOrNull(form, "min_qty"),
+    reorder_qty: numOrNull(form, "reorder_qty"),
     unit_price: numOr0(form, "unit_price"),
     currency: str(form, "currency") ?? "IQD",
     location: str(form, "location"),
@@ -132,10 +133,11 @@ export async function deleteVoucher(form: FormData) {
 // النواقص ← طلبات شراء (للمواد اللي ما عليها طلب مفتوح)
 export async function requestShortages(form: FormData) {
   const db = await supabase();
+  const back = str(form, "back") === "/stock/reorder" ? "/stock/reorder" : "/stock/report";
   const ids = form.getAll("material_id").map(String);
-  if (!ids.length) fail("/stock/report", "اختر مادة وحدة على الأقل.");
+  if (!ids.length) fail(back, "اختر مادة وحدة على الأقل.");
   const [{ data: mats }, { data: openReqs }] = await Promise.all([
-    db.from("materials").select("id, name, spec, unit, qty, min_qty").in("id", ids),
+    db.from("materials").select("id, name, spec, unit, qty, min_qty, reorder_qty").in("id", ids),
     db.from("purchase_requests").select("material_id").in("status", ["pending", "approved"]).in("material_id", ids),
   ]);
   const has = new Set((openReqs ?? []).map((r) => r.material_id));
@@ -144,14 +146,14 @@ export async function requestShortages(form: FormData) {
     .map((m) => ({
       material_id: m.id,
       description: [m.name, m.spec].filter(Boolean).join(" "),
-      // نطلب لحد ضعف حد الطلب
-      qty: Math.max(Number(m.min_qty ?? 0) * 2 - Number(m.qty), 1),
+      // الكمية: المقترحة من صفحة إعادة الطلب، أو كمية الطلب للمادة، أو لحد ضعف حد الطلب
+      qty: numOrNull(form, `qty_${m.id}`) || Number(m.reorder_qty) || Math.max(Number(m.min_qty ?? 0) * 2 - Number(m.qty), 1),
       unit: m.unit,
-      note: "من تقرير النواقص",
+      note: back === "/stock/reorder" ? "من صفحة إعادة الطلب" : "من تقرير النواقص",
     }));
-  if (!rows.length) fail("/stock/report", "كل المواد المختارة عليها طلب شراء مفتوح.");
+  if (!rows.length) fail(back, "كل المواد المختارة عليها طلب شراء مفتوح.");
   const { error } = await db.from("purchase_requests").insert(rows);
-  if (error) fail("/stock/report", dbError(error));
+  if (error) fail(back, dbError(error));
   revalidatePath("/purchases/requests");
-  redirect("/stock/report?ok=" + encodeURIComponent(`انرفع ${rows.length} طلب شراء.`));
+  redirect(back + "?ok=" + encodeURIComponent(`انرفع ${rows.length} طلب شراء.`));
 }

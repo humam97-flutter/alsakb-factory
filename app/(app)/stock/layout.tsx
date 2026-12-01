@@ -11,6 +11,7 @@ export default function StockLayout({ children }: { children: React.ReactNode })
             { href: "/stock/vouchers", label: "السندات" },
             { href: "/stock/count", label: "الجرد" },
             { href: "/stock/report", label: "القيمة والنواقص" },
+            { href: "/stock/reorder", label: "إعادة الطلب" },
           ]}
         />
       </div>

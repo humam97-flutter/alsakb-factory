@@ -36,6 +36,8 @@ export function WorkerForm({
           <>
             <Input name="daily_wage" label="الأجر اليومي" value={wage?.daily_wage} type="number" />
             <Select name="currency" label="العملة" options={CURRENCIES} value={wage?.currency ?? "IQD"} blank={false} />
+            <Select name="ss_insured" label="مشمول بالضمان الاجتماعي" options={{ no: "لا", yes: "نعم" }} value={wage?.ss_insured ? "yes" : "no"} blank={false} />
+            <Input name="ss_base" label="الراتب المضمون شهرياً (فارغ = المستحق الفعلي)" value={wage?.ss_base} type="number" />
           </>
         )}
       </div>

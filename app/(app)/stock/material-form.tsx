@@ -16,6 +16,7 @@ export function MaterialForm({ m, stores = [], store }: { m: Record<string, any>
         <Select name="unit" label="الوحدة" options={UNITS} value={m?.unit ?? "قطعة"} blank={false} />
         {!m && <Input name="opening_qty" label="الرصيد الحالي" type="number" />}
         <Input name="min_qty" label="حد الطلب (أقل كمية)" value={m?.min_qty} type="number" />
+        <Input name="reorder_qty" label="كمية الطلب (شكد نطلب كل مرة)" value={m?.reorder_qty} type="number" />
         <Input name="unit_price" label="سعر الوحدة" value={m?.unit_price} type="number" />
         <Select name="currency" label="العملة" options={CURRENCIES} value={m?.currency ?? "IQD"} blank={false} />
         <Input name="location" label="مكان الخزن" value={m?.location} />

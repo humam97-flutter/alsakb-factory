@@ -29,6 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/machines", label: "المكائن", icon: "machine" },
         { href: "/maintenance", label: "الصيانة", icon: "wrench" },
         { href: "/stock", label: "المخزن", icon: "stock" },
+        ...(can.requests(r) ? [{ href: "/deliveries", label: "وصولات التسليم", icon: "docs" }] : []),
         ...(can.attendance(r) ? [{ href: "/workers", label: "العمال", icon: "workers" }] : []),
       ],
     },
