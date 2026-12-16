@@ -64,6 +64,13 @@ export const MAINT_KIND: Record<string, Opt> = {
   inspection: { label: "فحص", tone: "mut" },
 };
 
+export const PART_REASON: Record<string, Opt> = {
+  wear: { label: "استهلاك", tone: "info" },
+  broken: { label: "كسر أو عطل", tone: "bad" },
+  periodic: { label: "دوري", tone: "mut" },
+  upgrade: { label: "تطوير", tone: "ok" },
+};
+
 export const MAINT_STATE: Record<string, Opt> = {
   open: { label: "مفتوحة", tone: "bad" },
   working: { label: "قيد العمل", tone: "warn" },

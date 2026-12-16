@@ -16,7 +16,7 @@ export function MaintForm({
 }) {
   return (
     <form action={saveMaintenance} className="panel">
-      {r && <input type="hidden" name="id" value={r.id} />}
+      {r?.id && <input type="hidden" name="id" value={r.id} />}
       <div className="fields">
         <Select
           name="machine_id"
@@ -34,6 +34,7 @@ export function MaintForm({
         <Input name="day" label="التاريخ" value={r?.day ?? today()} type="date" />
         <Input name="done_by" label="نفذها" value={r?.done_by} />
         <Input name="cost" label="الكلفة (د.ع)" value={r?.cost} type="number" />
+        <Input name="downtime_hours" label="وقفت الماكنة كم ساعة" value={r?.downtime_hours} type="number" />
         <TextArea name="description" label="الوصف: شنو العطل أو شنو انعمل" value={r?.description} />
       </div>
       <div className="actions">

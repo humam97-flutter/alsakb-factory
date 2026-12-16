@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase/server";
 // نسخة كاملة من بيانات المعمل بملف JSON واحد، للمدير فقط
 const TABLES = [
   "settings", "profiles", "machines", "workers", "worker_wages", "attendance", "worker_payments",
-  "materials", "work_orders", "work_order_finance", "work_order_stages", "stock_moves", "maintenance", "maintenance_plans",
+  "materials", "work_orders", "work_order_finance", "work_order_stages", "stock_moves", "maintenance", "maintenance_plans", "machine_parts", "part_changes", "machine_hours",
   "quality_checks", "scrap", "offcuts", "order_files", "documents", "document_files",
   "customers", "quotes", "quote_lines", "invoices", "invoice_lines", "customer_payments",
   "suppliers", "purchase_requests", "purchase_invoices", "purchase_lines", "supplier_payments",
