@@ -6,7 +6,7 @@ import { fmtHours, hoursPerCalendarDay, partLife, type Usage } from "@/lib/machi
 import { supabase } from "@/lib/supabase/server";
 
 export default async function MachinesPage({ searchParams }: PageProps) {
-  const { error, ok, q = "", status = "", center = "" } = await searchParams;
+  const { error, ok, q = "", status = "", center = "", util = "" } = await searchParams;
   const me = await getMe();
   const db = await supabase();
   const [{ data: machines }, { data: active }, { data: usage }, { data: centers }, { data: parts }, { data: changes }] = await Promise.all([
@@ -28,6 +28,7 @@ export default async function MachinesPage({ searchParams }: PageProps) {
     (m) =>
       (!status || m.status === status) &&
       (!center || m.work_center_id === center) &&
+      (!util || (util === "air" && m.needs_air) || (util === "hyd" && m.needs_hydraulic)) &&
       (!needle || [m.code, m.name, m.brand, m.model, m.serial_no].some((v) => v && String(v).toLowerCase().includes(needle))),
   );
 
@@ -62,6 +63,11 @@ export default async function MachinesPage({ searchParams }: PageProps) {
             {centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         )}
+        <select name="util" defaultValue={util} aria-label="الهواء والهيدروليك" style={{ width: 150 }}>
+          <option value="">هواء وهيدروليك: الكل</option>
+          <option value="air">تحتاج هواء ({all.filter((m) => m.needs_air).length})</option>
+          <option value="hyd">بيها هيدروليك ({all.filter((m) => m.needs_hydraulic).length})</option>
+        </select>
         <button className="btn ghost" type="submit">عرض</button>
         <Link className="btn ghost" href="/maintenance/new">بلّغ عن عطل</Link>
         {can.production(me.role) && <Link className="btn" href="/machines/new">+ ماكنة</Link>}
@@ -86,6 +92,8 @@ export default async function MachinesPage({ searchParams }: PageProps) {
                 {(m.brand || m.model) && <span>{[m.brand, m.model].filter(Boolean).join(" ")}</span>}
                 {m.capacity && <span>{m.capacity}</span>}
                 {c && <span>{c.name}</span>}
+                {m.needs_air && <span>هواء{m.air_pressure_bar != null ? ` ${Number(m.air_pressure_bar)} بار` : ""}</span>}
+                {m.needs_hydraulic && <span>هيدروليك{m.hyd_pressure_bar != null ? ` ${Number(m.hyd_pressure_bar)} بار` : ""}</span>}
                 {op && <span>المشغل: {op.full_name}</span>}
                 {u && <span>العداد: <span className="num">{fmtHours(Number(u.hours_total))}</span></span>}
                 {m.next_service && (

@@ -31,6 +31,17 @@ export async function saveMachine(form: FormData) {
     next_service: str(form, "next_service"),
     hour_rate: numOrNull(form, "hour_rate") ?? 0,
     notes: str(form, "notes"),
+    needs_air: str(form, "needs_air") === "yes",
+    air_pressure_bar: numOrNull(form, "air_pressure_bar"),
+    air_flow_lpm: numOrNull(form, "air_flow_lpm"),
+    air_source: str(form, "air_source"),
+    air_notes: str(form, "air_notes"),
+    needs_hydraulic: str(form, "needs_hydraulic") === "yes",
+    hyd_pressure_bar: numOrNull(form, "hyd_pressure_bar"),
+    hyd_oil_type: str(form, "hyd_oil_type"),
+    hyd_tank_l: numOrNull(form, "hyd_tank_l"),
+    hyd_pump: str(form, "hyd_pump"),
+    hyd_notes: str(form, "hyd_notes"),
   };
   const { data, error } = id
     ? await db.from("machines").update(row).eq("id", id).select("id").single()

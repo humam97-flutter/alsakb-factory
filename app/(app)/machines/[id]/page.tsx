@@ -122,6 +122,45 @@ export default async function MachinePage({ params, searchParams }: IdPageProps)
         <div className="empty">ما بيه شي مسجل بهاي الفترة.</div>
       )}
 
+      {(m.needs_air || m.needs_hydraulic) && (
+        <>
+          <h3 className="sec">الهواء والهيدروليك</h3>
+          <div className="tbl">
+            <table>
+              <tbody>
+                {m.needs_air && (
+                  <tr>
+                    <th>الهواء المضغوط</th>
+                    <td>
+                      <div className="meta">
+                        {m.air_pressure_bar != null && <span>الضغط: <b className="num">{Number(m.air_pressure_bar)}</b> بار</span>}
+                        {m.air_flow_lpm != null && <span>الاستهلاك: <b className="num">{Number(m.air_flow_lpm)}</b> لتر/دقيقة</span>}
+                        {m.air_source && <span>المصدر: {m.air_source}</span>}
+                        {m.air_notes && <span>{m.air_notes}</span>}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                {m.needs_hydraulic && (
+                  <tr>
+                    <th>الهيدروليك</th>
+                    <td>
+                      <div className="meta">
+                        {m.hyd_pressure_bar != null && <span>الضغط: <b className="num">{Number(m.hyd_pressure_bar)}</b> بار</span>}
+                        {m.hyd_oil_type && <span>الزيت: {m.hyd_oil_type}</span>}
+                        {m.hyd_tank_l != null && <span>الخزان: <b className="num">{Number(m.hyd_tank_l)}</b> لتر</span>}
+                        {m.hyd_pump && <span>المضخة: {m.hyd_pump}</span>}
+                        {m.hyd_notes && <span>{m.hyd_notes}</span>}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
       {(m.supplier || m.notes || m.next_service) && (
         <>
           <h3 className="sec">معلومات</h3>
