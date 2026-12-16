@@ -41,6 +41,30 @@ export function MachineForm({
         <Input name="hour_rate" label="كلفة ساعة التشغيل (كهرباء، غاز، استهلاك) د.ع" value={m?.hour_rate} type="number" />
         <TextArea name="notes" label="ملاحظات" value={m?.notes} />
       </div>
+
+      <h3 className="sec">الهواء المضغوط</h3>
+      <div className="fields">
+        <label className="row full" style={{ fontSize: 14 }}>
+          <input type="checkbox" name="needs_air" value="yes" defaultChecked={!!m?.needs_air} style={{ width: "auto" }} /> الماكنة تحتاج هواء مضغوط
+        </label>
+        <Input name="air_pressure_bar" label="ضغط الشغل (بار)" value={m?.air_pressure_bar} type="number" />
+        <Input name="air_flow_lpm" label="الاستهلاك (لتر/دقيقة)" value={m?.air_flow_lpm} type="number" />
+        <Input name="air_source" label="مصدر الهواء (الكمبريسة)" value={m?.air_source} />
+        <Input name="air_notes" label="ملاحظات (فلتر، مجفف، نقاوة)" value={m?.air_notes} />
+      </div>
+
+      <h3 className="sec">الهيدروليك</h3>
+      <div className="fields">
+        <label className="row full" style={{ fontSize: 14 }}>
+          <input type="checkbox" name="needs_hydraulic" value="yes" defaultChecked={!!m?.needs_hydraulic} style={{ width: "auto" }} /> الماكنة بيها هيدروليك
+        </label>
+        <Input name="hyd_pressure_bar" label="ضغط الشغل (بار)" value={m?.hyd_pressure_bar} type="number" />
+        <Input name="hyd_oil_type" label="نوع الزيت (مثلاً ISO VG 46)" value={m?.hyd_oil_type} />
+        <Input name="hyd_tank_l" label="سعة الخزان (لتر)" value={m?.hyd_tank_l} type="number" />
+        <Input name="hyd_pump" label="المضخة / الموتور" value={m?.hyd_pump} />
+        <Input name="hyd_notes" label="ملاحظات (فلاتر، تبريد)" value={m?.hyd_notes} />
+      </div>
+      <p className="meta">تبديل زيت الهيدروليك وفلاتر الهواء ضيفها كأجزاء بتبويب «الأجزاء والتبديل» حتى يطلعلك موعد تبديلها.</p>
       <div className="actions">
         <button className="btn" type="submit">حفظ</button>
         <Link className="btn ghost" href={m ? `/machines/${m.id}` : "/machines"}>إلغاء</Link>

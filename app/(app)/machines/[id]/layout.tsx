@@ -13,7 +13,7 @@ export default async function MachineLayout({ children, params }: { children: Re
   const me = await getMe();
   const db = await supabase();
   const [{ data: m }, { data: u }] = await Promise.all([
-    db.from("machines").select("id, code, name, status, brand, model, serial_no, year_made, capacity, photo_path, operator:workers(full_name), center:work_centers(name)").eq("id", id).maybeSingle(),
+    db.from("machines").select("id, code, name, status, needs_air, needs_hydraulic, brand, model, serial_no, year_made, capacity, photo_path, operator:workers(full_name), center:work_centers(name)").eq("id", id).maybeSingle(),
     db.from("machine_usage").select("hours_total, days_total").eq("machine_id", id).maybeSingle(),
   ]);
   if (!m) notFound();
@@ -39,6 +39,8 @@ export default async function MachineLayout({ children, params }: { children: Re
           <div className="row">
             <h2>{m.code}. {m.name}</h2>
             <Pill map={MACHINE_STATUS} value={m.status} />
+            {m.needs_air && <span className="pill tone-info">هواء مضغوط</span>}
+            {m.needs_hydraulic && <span className="pill tone-info">هيدروليك</span>}
             <Link className="btn ghost sm" href={`/maintenance/new?machine=${m.id}`}>بلّغ عن عطل</Link>
           </div>
           <div className="meta">
