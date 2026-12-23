@@ -1,32 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <style>
     .st4{fill:none;stroke:#fca311;stroke-width:8px}
-    .st5{fill:none;stroke:#14213d;stroke-width:8px}
-    .st6{fill:none;stroke:#14213d;stroke-width:14px}
-    .st8{fill:#fca311}
-    .st9{fill:#14213d}
+    .st6{fill:none;stroke:#fff;stroke-width:14px}
+    .st9{fill:#fff}
   </style>
-  <rect width="512" height="512" rx="96" fill="#ffffff"/>
-  <g transform="translate(256 256) scale(0.95) translate(-326 -97.5)">
-  <g>
-    <g>
-      <path class="st6" d="M175,67h-50c-7.73,0-14,6.27-14,14v10c0,7.73,6.27,14,14,14h36c7.73,0,14,6.27,14,14v10c0,7.73-6.27,14-14,14h-50"/>
-      <path class="st6" d="M299,60v90M299,118l53-54M320,98l40,52"/>
-      <path class="st6" d="M487,60v90M480,67h38c10.49,0,19,8.51,19,19s-8.51,19-19,19h-31M487,105h35c10.49,0,19,8.51,19,19s-8.51,19-19,19h-42"/>
-    </g>
+  <rect width="512" height="512" rx="128" fill="#14213d"/>
+  <g transform="translate(-339 12) scale(2.51)">
     <g>
       <path class="st4" d="M206,114c0,6.63,13.88,12,31,12s31-5.37,31-12"/>
       <path class="st6" d="M205,150v-51c0-17.67,14.33-32,32-32s32,14.33,32,32v51"/>
       <rect class="st9" x="231" y="50" width="12" height="12"/>
       <rect class="st9" x="226" y="45" width="22" height="5"/>
     </g>
-    <g>
-      <path class="st5" d="M394,106c0,5.52,13.88,10,31,10s31-4.48,31-10"/>
-      <path class="st6" d="M393,150v-51c0-17.67,14.33-32,32-32s32,14.33,32,32v51"/>
-      <rect class="st9" x="419" y="50" width="12" height="12"/>
-      <rect class="st9" x="414" y="45" width="22" height="5"/>
-      <path class="st8" d="M425,124c8,9,11,15,11,19,0,4.67-3.67,7-11,7s-11-2.33-11-7c0-4,3-10,11-19Z"/>
-    </g>
-  </g>
   </g>
 </svg>
