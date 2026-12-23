@@ -7,7 +7,7 @@
     .st9{fill:#14213d}
   </style>
   <rect width="512" height="512" rx="96" fill="#ffffff"/>
-  <g transform="translate(256 240) scale(0.95) translate(-326 -97.5)">
+  <g transform="translate(256 256) scale(0.95) translate(-326 -97.5)">
   <g>
     <g>
       <path class="st6" d="M175,67h-50c-7.73,0-14,6.27-14,14v10c0,7.73,6.27,14,14,14h36c7.73,0,14,6.27,14,14v10c0,7.73-6.27,14-14,14h-50"/>
@@ -29,5 +29,4 @@
     </g>
   </g>
   </g>
-  <rect x="196" y="318" width="120" height="10" fill="#fca311"/>
 </svg>
