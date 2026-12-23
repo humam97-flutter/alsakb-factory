@@ -1,8 +1,8 @@
 // يخلي النظام يفتح بدون إنترنت: آخر نسخة من كل صفحة فتحتها تنحفظ بالجهاز
 // الحفظ والتعديل يحتاج إنترنت. عند تسجيل الخروج تنمسح الصفحات المحفوظة
-const STATIC = "alsakb-static-v1";
+const STATIC = "alsakb-static-v2";
 const PAGES = "alsakb-pages-v1";
-const SHELL = ["/offline.html", "/icon.svg", "/manifest.webmanifest"];
+const SHELL = ["/offline.html", "/icon.svg", "/logo.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(STATIC).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
