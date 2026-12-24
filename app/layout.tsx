@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "معمل السكب الحديدي",
   description: "نظام إدارة معمل السكب الحديدي",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: "/icon.svg", apple: "/apple-icon.png" },
 };
 
 export const viewport: Viewport = { themeColor: "#16222f", width: "device-width", initialScale: 1, viewportFit: "cover" };
