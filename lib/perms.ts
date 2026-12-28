@@ -21,11 +21,13 @@ export const can = {
 const any = () => true;
 
 export type Section = { key: string; label: string; href: string; icon: string; role: (r: Role) => boolean; hint?: string };
-export type SectionGroup = { title?: string; items: Section[] };
+export type SectionGroup = { title?: string; icon?: string; items: Section[] };
 
-// نفس ترتيب القائمة الجانبية
+// نفس ترتيب القائمة الجانبية: 7 فئات، والإدارة بالأخير. المفاتيح (key) ثابتة حتى ما تتأثر الصلاحيات المحفوظة
 export const SECTIONS: SectionGroup[] = [
   {
+    title: "الرئيسية",
+    icon: "home",
     items: [
       { key: "dashboard", label: "اللوحة الرئيسية", href: "/", icon: "home", role: any },
       { key: "tasks", label: "مهامي", href: "/tasks", icon: "check", role: any, hint: "المراحل المسندة للموظف" },
@@ -33,38 +35,65 @@ export const SECTIONS: SectionGroup[] = [
     ],
   },
   {
-    title: "التشغيل",
+    title: "الإنتاج",
+    icon: "factory",
     items: [
       { key: "orders", label: "أوامر العمل", href: "/orders", icon: "orders", role: any },
       { key: "production", label: "الإنتاج والتخطيط", href: "/production", icon: "factory", role: any },
       { key: "floor", label: "شاشة الورشة", href: "/floor", icon: "clock", role: can.stages },
       { key: "cutting", label: "القص والألواح", href: "/cutting", icon: "cut", role: any },
-      { key: "engineering", label: "الحاسبات الهندسية", href: "/tools/engineering", icon: "calc", role: any },
       { key: "quality", label: "الجودة واللحام", href: "/quality", icon: "check", role: any },
-      { key: "machines", label: "المكائن", href: "/machines", icon: "machine", role: any },
-      { key: "maintenance", label: "الصيانة", href: "/maintenance", icon: "wrench", role: any },
-      { key: "stock", label: "المخزن", href: "/stock", icon: "stock", role: any },
-      { key: "deliveries", label: "وصولات التسليم", href: "/deliveries", icon: "docs", role: can.requests },
-      { key: "workers", label: "العمال", href: "/workers", icon: "workers", role: can.attendance },
     ],
   },
   {
-    title: "المالية",
+    title: "الهندسة",
+    icon: "calc",
     items: [
-      { key: "projects", label: "المشاريع والمناقصات", href: "/projects", icon: "briefcase", role: can.finance },
-      { key: "sales", label: "المبيعات", href: "/sales", icon: "sales", role: can.finance },
-      { key: "purchases", label: "المشتريات", href: "/purchases", icon: "cart", role: can.requests },
-      { key: "payroll", label: "الرواتب", href: "/payroll", icon: "money", role: can.finance },
-      { key: "accounts", label: "الحسابات", href: "/accounts", icon: "wallet", role: can.finance },
+      { key: "engineering", label: "الحاسبات الهندسية", href: "/tools/engineering", icon: "calc", role: any },
+      { key: "weight", label: "حاسبة الوزن", href: "/tools/weight", icon: "scale", role: any },
+    ],
+  },
+  {
+    title: "المكائن والصيانة",
+    icon: "machine",
+    items: [
+      { key: "machines", label: "المكائن", href: "/machines", icon: "machine", role: any },
+      { key: "maintenance", label: "الصيانة", href: "/maintenance", icon: "wrench", role: any },
       { key: "assets", label: "الأصول", href: "/assets", icon: "asset", role: can.finance },
+    ],
+  },
+  {
+    title: "المخزن والمشتريات",
+    icon: "stock",
+    items: [
+      { key: "stock", label: "المخزن", href: "/stock", icon: "stock", role: any },
+      { key: "purchases", label: "المشتريات", href: "/purchases", icon: "cart", role: can.requests },
+      { key: "deliveries", label: "وصولات التسليم", href: "/deliveries", icon: "docs", role: can.requests },
+    ],
+  },
+  {
+    title: "المبيعات والمشاريع",
+    icon: "sales",
+    items: [
+      { key: "sales", label: "المبيعات", href: "/sales", icon: "sales", role: can.finance },
+      { key: "projects", label: "المشاريع والمناقصات", href: "/projects", icon: "briefcase", role: can.finance },
       { key: "construction", label: "حسابات البناء", href: "/construction", icon: "build", role: can.finance },
     ],
   },
   {
+    title: "المالية والعمال",
+    icon: "wallet",
+    items: [
+      { key: "accounts", label: "الحسابات", href: "/accounts", icon: "wallet", role: can.finance },
+      { key: "payroll", label: "الرواتب", href: "/payroll", icon: "money", role: can.finance },
+      { key: "workers", label: "العمال", href: "/workers", icon: "workers", role: can.attendance },
+    ],
+  },
+  {
     title: "الإدارة",
+    icon: "settings",
     items: [
       { key: "documents", label: "المستندات", href: "/documents", icon: "docs", role: can.docs },
-      { key: "weight", label: "حاسبة الوزن", href: "/tools/weight", icon: "scale", role: any },
       { key: "import", label: "استيراد من Excel", href: "/import", icon: "import", role: (r) => can.finance(r) || can.stock(r) || can.production(r) },
       { key: "users", label: "المستخدمون والصلاحيات", href: "/users", icon: "users", role: can.users },
       { key: "audit", label: "سجل التعديلات", href: "/audit", icon: "history", role: can.users },

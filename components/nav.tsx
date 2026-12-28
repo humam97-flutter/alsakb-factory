@@ -6,15 +6,53 @@ import { useEffect, useState } from "react";
 import { Icon } from "./icons";
 
 export type NavItem = { href: string; label: string; icon: string };
-export type NavGroup = { title?: string; items: NavItem[] };
+export type NavGroup = { title?: string; icon?: string; items: NavItem[] };
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
+// أطول رابط يطابق المسار، حتى /tools/weight ما يأشر على قسم ثاني
+const bestHref = (path: string, items: NavItem[]) => items.filter((i) => isActive(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+// إزالة التشكيل والهمزات حتى «اصول» تلكى «الأصول»
+const norm = (t: string) => t.replace(/[\u064B-\u0652]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
+const OPEN_KEY = "nav-open";
+const MINI_KEY = "nav-mini";
 
-// القائمة الجانبية. بالموبايل تصير درج ينفتح من زر القائمة
+// القائمة الجانبية: فئات تنفتح وتنسد، بحث بالأقسام، وتصغير لأيقونات. بالموبايل تصير درج ينفتح من زر القائمة
+// المحتوى جاي مفلتر حسب صلاحية الشخص من الـ layout، فكل واحد يشوف فئاته وأقسامه فقط
 export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: React.ReactNode; footer: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [mini, setMini] = useState(false);
+  const [shut, setShut] = useState<Set<string>>(new Set());
   useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    try {
+      setShut(new Set(JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]")));
+      setMini(localStorage.getItem(MINI_KEY) === "1");
+    } catch {}
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle("side-mini", mini);
+  }, [mini]);
+  const all = groups.flatMap((g) => g.items);
+  const current = bestHref(path, all);
+  const toggle = (t: string) => {
+    const n = new Set(shut);
+    if (n.has(t)) n.delete(t);
+    else n.add(t);
+    setShut(n);
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify([...n])); } catch {}
+  };
+  const flipMini = () => {
+    setMini(!mini);
+    try { localStorage.setItem(MINI_KEY, mini ? "0" : "1"); } catch {}
+  };
+  const needle = norm(q.trim());
+  const shown = groups
+    .map((g) => ({ ...g, items: needle ? g.items.filter((it) => norm(it.label).includes(needle) || norm(g.title ?? "").includes(needle)) : g.items }))
+    .filter((g) => g.items.length);
+  // فئة وحدة بس (مثل عامل الورشة)؟ ما نحتاج عناوين تنفتح وتنسد
+  const flat = groups.length < 2;
   return (
     <>
       <button className="menu-btn" type="button" aria-label="القائمة" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -23,20 +61,46 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
       <div className={`scrim ${open ? "on" : ""}`} onClick={() => setOpen(false)} aria-hidden="true" />
       <aside className={`side ${open ? "open" : ""}`}>
         <div className="side-brand">{brand}</div>
+        {all.length > 6 && (
+          <label className="side-search">
+            <Icon name="search" size={15} />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالأقسام" aria-label="ابحث بالأقسام" />
+          </label>
+        )}
         <nav className="side-nav" aria-label="الأقسام">
-          {groups.map((g, i) => (
-            <div key={i} className="side-group">
-              {g.title && <div className="side-title">{g.title}</div>}
-              {g.items.map((it) => (
-                <Link key={it.href} href={it.href} aria-current={isActive(path, it.href) ? "page" : undefined}>
-                  <Icon name={it.icon} size={18} />
-                  <span>{it.label}</span>
-                  <Pending />
-                </Link>
-              ))}
-            </div>
-          ))}
+          {shown.map((g, i) => {
+            const t = g.title ?? String(i);
+            const here = g.items.some((it) => it.href === current);
+            const isOpen = flat || mini || !!needle || here || !shut.has(t);
+            return (
+              <div key={t} className={`side-group ${here ? "here" : ""}`}>
+                {!flat && g.title && (
+                  <button type="button" className="side-title" aria-expanded={isOpen} onClick={() => toggle(t)} title={g.title}>
+                    {g.icon && <Icon name={g.icon} size={16} />}
+                    <span>{g.title}</span>
+                    <svg className="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
+                )}
+                {isOpen && (
+                  <div className="side-items">
+                    {g.items.map((it) => (
+                      <Link key={it.href} href={it.href} title={it.label} aria-current={it.href === current ? "page" : undefined}>
+                        <Icon name={it.icon} size={17} />
+                        <span>{it.label}</span>
+                        <Pending />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {!shown.length && <p className="side-none">ماكو قسم بهذا الاسم</p>}
         </nav>
+        <button type="button" className="side-mini-btn" onClick={flipMini} aria-pressed={mini} title={mini ? "توسيع القائمة" : "تصغير القائمة"}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={mini ? "m14 6-6 6 6 6" : "m10 6 6 6-6 6"} /></svg>
+          <span>{mini ? "توسيع القائمة" : "تصغير القائمة"}</span>
+        </button>
         <div className="side-foot">{footer}</div>
       </aside>
     </>
@@ -53,7 +117,8 @@ function Pending() {
 export function PageTitle({ groups }: { groups: NavGroup[] }) {
   const path = usePathname();
   const all = groups.flatMap((g) => g.items);
-  const hit = all.filter((i) => isActive(path, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
+  const hit = all.find((i) => i.href === bestHref(path, all));
+  const cat = hit && groups.length > 1 ? groups.find((g) => g.items.includes(hit))?.title : undefined;
   const extra: Record<string, string> = { "/alerts": "التنبيهات" };
   // بصفحات التفاصيل (سجل واحد، جديد، تعديل، طباعة) نطلع زر رجوع للقائمة
   const parts = path.split("/").filter(Boolean);
@@ -68,6 +133,7 @@ export function PageTitle({ groups }: { groups: NavGroup[] }) {
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
         </Link>
       )}
+      {cat && cat !== hit?.label && <span className="crumb-cat">{cat}</span>}
       <span>{hit?.label ?? extra[path] ?? ""}</span>
     </div>
   );
