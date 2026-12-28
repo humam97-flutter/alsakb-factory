@@ -19,6 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // القائمة من نفس جدول الأقسام اللي تنفحص بيه الصلاحيات (lib/perms.ts)
   const groups: NavGroup[] = SECTIONS.map((g) => ({
     title: g.title,
+    icon: g.icon,
     items: g.items
       .filter((it) => access.keys.has(it.key) && (it.key !== "tasks" || !!access.workerId || access.ownOnly))
       .map(({ href, label, icon }) => ({ href, label, icon })),
