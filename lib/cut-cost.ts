@@ -1,6 +1,8 @@
 // وقت وكلفة القص من طول القص والسمك ونوع الماكنة
 // السرعات افتراضية لماكنة بلازما 130 أمبير وليزر فايبر 3 كيلوواط وأوكسي أستيلين، والمهندس يعدّلها حسب مكائن المعمل
 
+import { GCODE_POSTS, KERF_COMP, type GcodePost, type KerfComp } from "./gcode";
+
 export type CutMachine = "plasma" | "laser" | "oxy";
 export const CUT_MACHINE: Record<CutMachine, string> = { plasma: "بلازما", laser: "ليزر", oxy: "أوكسي (لهب)" };
 
@@ -22,6 +24,8 @@ export type CutRates = {
   rapid_speed: number; // سرعة التنقل بين القطع بدون قص (ملم/دقيقة)
   lead_mm: number; // طول خط الدخول (Lead-in)
   common_line: number; // 1 = القص المشترك للحواف المستقيمة المتلاصقة، 0 = لا
+  gcode_post: GcodePost; // نوع كونترولر الماكنة لملف الـ G-code
+  kerf_comp: KerfComp; // منو يعوّض عرض خط القص
 };
 
 export const DEFAULT_CUT_RATES: CutRates = {
@@ -42,9 +46,11 @@ export const DEFAULT_CUT_RATES: CutRates = {
   rapid_speed: 12000,
   lead_mm: 5,
   common_line: 1,
+  gcode_post: "m07",
+  kerf_comp: "program",
 };
 
-export const CUT_RATE_LABELS: Record<Exclude<keyof CutRates, "machine">, [string, string]> = {
+export const CUT_RATE_LABELS: Record<Exclude<keyof CutRates, "machine" | "gcode_post" | "kerf_comp">, [string, string]> = {
   plasma_speed: ["سرعة البلازما حسب السمك", "سمك:ملم/دقيقة"],
   laser_speed: ["سرعة الليزر حسب السمك", "سمك:ملم/دقيقة"],
   oxy_speed: ["سرعة الأوكسي حسب السمك", "سمك:ملم/دقيقة"],
@@ -71,6 +77,10 @@ export function mergeCutRates(stored: unknown): CutRates {
     if (v === undefined || v === null || v === "") continue;
     if (k === "machine") {
       if (v === "plasma" || v === "laser" || v === "oxy") r.machine = v;
+    } else if (k === "gcode_post") {
+      if (typeof v === "string" && v in GCODE_POSTS) r.gcode_post = v as GcodePost;
+    } else if (k === "kerf_comp") {
+      if (typeof v === "string" && v in KERF_COMP) r.kerf_comp = v as KerfComp;
     } else if (k.endsWith("_speed")) (r as Record<string, unknown>)[k] = String(v);
     else if (Number.isFinite(Number(v))) (r as Record<string, unknown>)[k] = Number(v);
   }
