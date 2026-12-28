@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { QC_ITEMS, addDays, today } from "@/lib/labels";
+import { QC_ITEMS, today } from "@/lib/labels";
 import { dbError, fail, numOrNull, str } from "@/lib/form";
 import { supabase } from "@/lib/supabase/server";
 
@@ -114,68 +114,3 @@ export async function deleteOffcut(form: FormData) {
   revalidatePath("/production/offcuts");
 }
 
-// ---------- الصيانة الدورية ----------
-export async function savePlan(form: FormData) {
-  const db = await supabase();
-  const back = "/maintenance";
-  const machine_id = str(form, "machine_id");
-  const task = str(form, "task");
-  const every = numOrNull(form, "every_days");
-  if (!machine_id || !task || !every) fail(back, "اختر الماكنة واكتب الشغلة وكل كم يوم.");
-  const last = str(form, "last_done");
-  const { error } = await db.from("maintenance_plans").insert({
-    machine_id,
-    task,
-    every_days: every,
-    last_done: last,
-    next_due: last ? addDays(last, every) : today(),
-    notes: str(form, "notes"),
-  });
-  if (error) fail(back, dbError(error));
-  revalidatePath(back);
-  redirect(back + "?ok=" + encodeURIComponent("انضافت خطة الصيانة."));
-}
-
-// إنجاز صيانة دورية: يسجلها بسجل الصيانة ويحسب الموعد الجاي
-export async function donePlan(form: FormData) {
-  const db = await supabase();
-  const id = str(form, "id")!;
-  const { data: p } = await db.from("maintenance_plans").select("*, machine:machines(name)").eq("id", id).single();
-  if (!p) fail("/maintenance", "الخطة غير موجودة.");
-  const d = today();
-  const { error } = await db.from("maintenance").insert({
-    machine_id: p.machine_id,
-    kind: "periodic",
-    state: "done",
-    day: d,
-    done_by: str(form, "done_by"),
-    cost: numOrNull(form, "cost"),
-    description: p.task,
-  });
-  if (error) fail("/maintenance", dbError(error));
-  await db.from("maintenance_plans").update({ last_done: d, next_due: addDays(d, p.every_days) }).eq("id", id);
-  revalidatePath("/maintenance");
-  redirect("/maintenance?ok=" + encodeURIComponent(`انسجلت: ${p.task}`));
-}
-
-export async function deletePlan(form: FormData) {
-  const db = await supabase();
-  const { error } = await db.from("maintenance_plans").delete().eq("id", str(form, "id")!);
-  if (error) fail("/maintenance", dbError(error));
-  revalidatePath("/maintenance");
-}
-
-// ---------- قطع الغيار ----------
-export async function issuePart(form: FormData) {
-  const db = await supabase();
-  const id = str(form, "maintenance_id")!;
-  const back = `/maintenance/${id}`;
-  const material = str(form, "material_id");
-  const qty = numOrNull(form, "qty");
-  if (!material || !qty) fail(back, "اختر القطعة واكتب الكمية.");
-  const { error } = await db.rpc("issue_part", { p_maintenance: id, p_material: material, p_qty: qty });
-  if (error) fail(back, error.message);
-  revalidatePath(back);
-  revalidatePath("/stock");
-  redirect(back);
-}

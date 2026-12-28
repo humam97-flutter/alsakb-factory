@@ -41,7 +41,7 @@ export default async function MachineLayout({ children, params }: { children: Re
             <Pill map={MACHINE_STATUS} value={m.status} />
             {m.needs_air && <span className="pill tone-info">هواء مضغوط</span>}
             {m.needs_hydraulic && <span className="pill tone-info">هيدروليك</span>}
-            <Link className="btn ghost sm" href={`/maintenance/new?machine=${m.id}`}>بلّغ عن عطل</Link>
+            <Link className="btn ghost sm" href={`/maintenance/quick?machine=${m.id}`}>بلّغ عن عطل</Link>
           </div>
           <div className="meta">
             {(m.brand || m.model) && <span>{[m.brand, m.model].filter(Boolean).join(" — ")}</span>}
