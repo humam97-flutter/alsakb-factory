@@ -1,6 +1,7 @@
 import { Alert, type PageProps } from "@/components/ui";
 import { can, requireRole } from "@/lib/auth";
 import { CUT_MACHINE, CUT_RATE_LABELS, mergeCutRates, type CutRates } from "@/lib/cut-cost";
+import { GCODE_POSTS, KERF_COMP } from "@/lib/gcode";
 import { supabase } from "@/lib/supabase/server";
 import { saveCutRates } from "../actions";
 
@@ -26,6 +27,17 @@ export default async function CutRatesPage({ searchParams }: PageProps) {
               <input name={k} defaultValue={String(r[k as keyof CutRates])} dir={k.endsWith("_speed") ? "ltr" : undefined} inputMode={k.endsWith("_speed") ? undefined : "decimal"} />
             </label>
           ))}
+        </div>
+        <h3 style={{ marginTop: 16 }}>ملف G-code للماكنة</h3>
+        <p className="meta">اختار نوع كونترولر ماكنة القص حتى يطلع الملف بالأكواد اللي تفهمها. جرّب أول ملف على لوح سكراب أو بدون تشغيل الحرقة قبل الشغل الحقيقي.</p>
+        <div className="fields">
+          <label className="full">نوع الكونترولر
+            <select name="gcode_post" defaultValue={r.gcode_post}>{Object.entries(GCODE_POSTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+          </label>
+          <label className="full">تعويض خط القص (kerf)
+            <select name="kerf_comp" defaultValue={r.kerf_comp}>{Object.entries(KERF_COMP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <small>إذا اخترت تعويض البرنامج، خلّي تعويض الماكنة صفر حتى ما ينحسب مرتين. عرض خط القص يتغير من إعدادات القص.</small>
+          </label>
         </div>
         <div className="actions"><button className="btn" type="submit">حفظ</button></div>
       </form>

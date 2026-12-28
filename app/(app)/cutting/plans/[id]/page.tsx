@@ -9,6 +9,7 @@ import { cutPath } from "@/lib/cut-path";
 import { getCutSettings } from "@/lib/cutting";
 import { money, num } from "@/lib/labels";
 import { partKeys } from "@/lib/dxf";
+import { GCODE_POSTS, KERF_COMP } from "@/lib/gcode";
 import type { Geom } from "@/lib/dxf-import";
 import type { Placed, Rect } from "@/lib/nesting";
 import { supabase } from "@/lib/supabase/server";
@@ -62,6 +63,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
       <div className="actions noprint" style={{ marginTop: 0, marginBottom: 14 }}>
         <Link className="btn ghost" href={`/orders/${o.id}`}>أمر العمل #{o.no}</Link>
         <Link className="btn ghost" href={`/cutting/plans?order=${o.id}`}>كل مخططات الأمر</Link>
+        <a className="btn" href={`/cutting/plans/${c.id}/gcode`} download title={`${GCODE_POSTS[rates.gcode_post].label} · ${KERF_COMP[rates.kerf_comp]}`}>تنزيل G-code للماكنة</a>
         <a className="btn ghost" href={`/cutting/plans/${c.id}/dxf`} download>تنزيل DXF للـ CNC</a>
         <a className="btn ghost" href={`/cutting/plans/${c.id}/dxf?remnants=1`} download>DXF مع البقايا</a>
         <Link className="btn ghost" href={`/cutting/plans/${c.id}${showPath ? "?path=0" : ""}`}>{showPath ? "إخفاء مسار القص" : "عرض مسار القص"}</Link>
