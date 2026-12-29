@@ -13,7 +13,8 @@ import { GCODE_POSTS, KERF_COMP } from "@/lib/gcode";
 import type { Geom } from "@/lib/dxf-import";
 import type { Placed, Rect } from "@/lib/nesting";
 import { supabase } from "@/lib/supabase/server";
-import { cancelPlan, finishCut } from "../../actions";
+import { NestEditor } from "@/components/nest-editor";
+import { cancelPlan, finishCut, saveLayout } from "../../actions";
 
 export default async function PlanPage({ params, searchParams }: IdPageProps) {
   const { id } = await params;
@@ -43,6 +44,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
   const showPath = sp.path !== "0";
   const draft = c.status === "draft";
   const edit = can.production(me.role);
+  const editing = draft && edit && sp.edit === "1";
   const y = Number(c.plate_kg) ? (Number(c.parts_kg) / Number(c.plate_kg)) * 100 : 0;
   // جدول القطع: الاسم، القياس، العدد
   const keys = partKeys(placed);
@@ -69,6 +71,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
         <a className="btn ghost" href={`/cutting/plans/${c.id}/dxf`} download>تنزيل DXF للـ CNC</a>
         <a className="btn ghost" href={`/cutting/plans/${c.id}/dxf?remnants=1`} download>DXF مع البقايا</a>
         <Link className="btn ghost" href={`/cutting/plans/${c.id}${showPath ? "?path=0" : ""}`}>{showPath ? "إخفاء مسار القص" : "عرض مسار القص"}</Link>
+        {draft && edit && <Link className="btn ghost" href={`/cutting/plans/${c.id}${editing ? "" : "?edit=1"}`}>{editing ? "إنهاء التعديل" : "تعديل المخطط باليد"}</Link>}
         <PrintButton />
       </div>
 
@@ -77,7 +80,11 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
           <h3>{p.grade} · سمك {Number(p.thickness)} ملم · <bdi className="num ltr">{Number(p.length_mm)}×{Number(p.width_mm)}</bdi></h3>
           <span className="meta num">{[p.heat_no && `Heat ${p.heat_no}`, p.cert_no && `MTC ${p.cert_no}`, p.location].filter(Boolean).join(" · ")}</span>
         </div>
-        <NestSvg L={Number(p.length_mm)} W={Number(p.width_mm)} placed={placed} remnants={rems} edge={s.edge} geoms={geoms} path={showPath ? path : null} />
+        {editing ? (
+          <NestEditor id={c.id} L={Number(p.length_mm)} W={Number(p.width_mm)} edge={s.edge} kerf={kerf} minRemnant={s.minRemnant} placed={placed} geoms={geoms} action={saveLayout} />
+        ) : (
+          <NestSvg L={Number(p.length_mm)} W={Number(p.width_mm)} placed={placed} remnants={rems} edge={s.edge} geoms={geoms} path={showPath ? path : null} />
+        )}
         <div className="nest-stats">
           <span>وزن اللوح <b>{num(c.plate_kg)}</b> كغم</span>
           <span>القطع <b>{num(c.parts_kg)}</b> كغم</span>

@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getMe } from "@/lib/auth";
+import { can, getMe } from "@/lib/auth";
+import { kerfAt, mergeCutRates, withTech } from "@/lib/cut-cost";
+import type { Geom } from "@/lib/dxf-import";
+import { checkLayout, stripRemnants } from "@/lib/nest-check";
+import { kgOf, type Placed } from "@/lib/nesting";
 import { getCutSettings, proposeForOrder } from "@/lib/cutting";
 import { dbError, fail, numOrNull, str } from "@/lib/form";
 import { supabase } from "@/lib/supabase/server";
@@ -124,6 +128,52 @@ export async function finishCut(form: FormData) {
   if (error) fail(back, dbError(error));
   revalidatePath("/cutting", "layout");
   ok(back, "انسجل القص. البقايا رجعت للألواح والهدر انحسب على الأمر.");
+}
+
+// تعديل المخطط باليد: نفحص من جديد بالسيرفر، ونحسب البقايا والهدر
+export async function saveLayout(form: FormData) {
+  const me = await getMe();
+  const id = str(form, "id")!;
+  const back = `/cutting/plans/${id}`;
+  if (!can.production(me.role)) fail(back, "ليس لديك صلاحية لهذا التعديل.");
+  const db = await supabase();
+  const { data: plan } = await db.from("cut_plans").select("status, layout, plate_kg, parts_kg, plate:plates(thickness, length_mm, width_mm, density)").eq("id", id).maybeSingle();
+  if (!plan || plan.status !== "draft") fail(back, "المخطط المنفذ ما يتعدل.");
+  let layout: Placed[];
+  try {
+    layout = JSON.parse(String(form.get("layout") ?? "[]"));
+  } catch {
+    fail(back, "التعديل ما وصل صحيح، جرب مرة ثانية.");
+  }
+  // نفس القطع بالضبط، بس مكانها وتدويرها تغير
+  const key = (a: Placed[]) => a.map((p) => p.part_id).sort().join(",");
+  const old = plan!.layout as Placed[];
+  if (!Array.isArray(layout!) || layout!.length !== old.length || key(layout!) !== key(old)) fail(back, "القطع بالتعديل ما تطابق المخطط.");
+  // الاسم والشكل والقياسات الأصلية من المخطط المحفوظ، والمكان والتدوير من التعديل
+  const clean: Placed[] = layout!.map((p) => {
+    const { ang: _a, ...o } = old.find((q) => q.part_id === p.part_id)!;
+    const ang = Number(p.ang ?? 0);
+    return { ...o, x: Number(p.x), y: Number(p.y), w: Number(p.w), h: Number(p.h), rot: !!p.rot, ...(ang ? { ang } : {}) };
+  });
+  if (clean.some((p) => ![p.x, p.y, p.w, p.h].every(Number.isFinite))) fail(back, "التعديل ما وصل صحيح، جرب مرة ثانية.");
+  const pl = plan!.plate as unknown as { thickness: number; length_mm: number; width_mm: number; density: number };
+  const L = Number(pl.length_mm), W = Number(pl.width_mm), t = Number(pl.thickness);
+  const [s, { data: st }, { data: shapes }] = await Promise.all([
+    getCutSettings(),
+    db.from("settings").select("cut_rates").eq("id", 1).maybeSingle(),
+    db.from("cut_parts").select("id, geometry").in("id", [...new Set(clean.map((x) => x.part_id))]).not("geometry", "is", null),
+  ]);
+  const geoms = Object.fromEntries((shapes ?? []).map((x) => [x.id, x.geometry as Geom]));
+  const kerf = kerfAt(withTech(s, mergeCutRates(st?.cut_rates)), t);
+  const bad = checkLayout(clean, geoms, L, W, s.edge, kerf);
+  if (bad.length) fail(back, `${bad.length} قطعة متداخلة أو طالعة من اللوح، صلحها قبل الحفظ.`);
+  const remnants = stripRemnants(clean, geoms, L, W, kerf, s.minRemnant);
+  const remnant_kg = remnants.reduce((a, r) => a + kgOf(r.w * r.h, t, Number(pl.density)), 0);
+  const scrap_kg = Math.max(0, Number(plan!.plate_kg) - Number(plan!.parts_kg) - remnant_kg);
+  const { error } = await db.from("cut_plans").update({ layout: clean, remnants, remnant_kg: +remnant_kg.toFixed(2), scrap_kg: +scrap_kg.toFixed(2) }).eq("id", id);
+  if (error) fail(back, dbError(error));
+  revalidatePath("/cutting", "layout");
+  ok(back, "انحفظ التعديل وانحسبت البقايا والهدر من جديد.");
 }
 
 export async function cancelPlan(form: FormData) {

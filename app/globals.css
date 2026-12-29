@@ -320,6 +320,10 @@ img.mark { border-radius: 9px; object-fit: contain; background: #fff; flex: none
 .nest-order { fill: var(--bad); font-family: var(--f-body); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .nest-t.rem { fill: var(--ok); font-weight: 600; }
 .nest-dim { fill: var(--muted); font-family: var(--f-num); }
+.nest-drag { cursor: grab; }
+.nest-drag.on .nest-part { stroke-width: 3; fill: color-mix(in srgb, var(--c) 40%, var(--panel)); }
+.nest-drag.bad .nest-part { fill: color-mix(in srgb, var(--bad) 30%, var(--panel)); }
+.nest-edit svg:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
 .nest-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
 .nest-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
 .nest-head h3 { margin: 0; font-size: 15px; font-family: var(--f-display); }
