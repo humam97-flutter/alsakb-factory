@@ -4,7 +4,7 @@ import { Alert, type IdPageProps } from "@/components/ui";
 import { PrintButton } from "@/components/print-button";
 import { NestSvg, YieldBar } from "@/components/nest-svg";
 import { can, getMe } from "@/lib/auth";
-import { cutTime, mergeCutRates } from "@/lib/cut-cost";
+import { cutTime, kerfAt, leadAt, mergeCutRates, withTech } from "@/lib/cut-cost";
 import { cutPath } from "@/lib/cut-path";
 import { getCutSettings } from "@/lib/cutting";
 import { money, num } from "@/lib/labels";
@@ -36,7 +36,9 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
   // مسار القص ووقته التقديري
   const { data: st } = await db.from("settings").select("cut_rates").eq("id", 1).maybeSingle();
   const rates = mergeCutRates(st?.cut_rates);
-  const path = cutPath(placed, { kerf: s.kerf, lead: rates.lead_mm, commonLine: !!rates.common_line, geoms });
+  const kerf = kerfAt(withTech(s, rates), Number(p.thickness));
+  const path = cutPath(placed, { kerf, lead: leadAt(rates, Number(p.thickness)), commonLine: !!rates.common_line, geoms });
+  const tabs = rates.microjoint_mm > 0 ? placed.filter((x) => !rates.microjoint_max || Math.max(x.w, x.h) <= rates.microjoint_max).length : 0;
   const time = cutTime(rates, Number(p.thickness), path.cutLen - path.commonLen, path.pierces, 1, path.rapidLen);
   const showPath = sp.path !== "0";
   const draft = c.status === "draft";
@@ -89,6 +91,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
           <span>طول القص <b>{num(Math.round((path.cutLen - path.commonLen) / 100) / 10)}</b> م</span>
           {path.commonLen > 0 && <span>وفّرت الحافة المشتركة <b>{num(Math.round(path.commonLen / 100) / 10)}</b> م</span>}
           <span>الثقوب <b>{num(path.pierces)}</b></span>
+          {tabs > 0 && <span>قطع بجسر Micro-joint <b>{num(tabs)}</b></span>}
           <span>التنقل بدون قص <b>{num(Math.round(path.rapidLen / 100) / 10)}</b> م</span>
           <span>وقت القص التقديري <b>{num(Math.round(time.minutes))}</b> دقيقة</span>
         </div>
@@ -105,7 +108,7 @@ export default async function PlanPage({ params, searchParams }: IdPageProps) {
           </tbody>
         </table>
       </div>
-      <p className="meta">عرض خط القص {s.kerf} ملم، وحافة اللوح {s.edge} ملم محسوبة. القطع اللي عليها (مدوّرة) بالتلميح تنقص بالعرض.</p>
+      <p className="meta">عرض خط القص {Math.round(kerf * 100) / 100} ملم، وحافة اللوح {s.edge} ملم محسوبة. القطع اللي عليها (مدوّرة) بالتلميح تنقص بالعرض.</p>
       <p className="meta">مسار القص: الرقم الأحمر ترتيب القطعة، والنقطة الحمرا مكان الثقب بالسكراب، والخط المنقط تنقل الماكنة. الفتحات والقطع اللي بداخلها تنقص قبل الحد الخارجي. ملف DXF ينكتب بنفس الترتيب ويا طبقة LEADIN لخطوط الدخول. الحافة المشتركة (البرتقالي) محسوبة بالوقت، وتتفعل بالماكنة من برنامج الـ CNC.</p>
 
       {draft && edit && (

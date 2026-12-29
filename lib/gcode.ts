@@ -72,7 +72,7 @@ export function offsetPoly(pts: Pt[], d: number): Pt[] {
 export function planGcode(
   W: number,
   path: CutPath,
-  opts: { post: GcodePost; comp: KerfComp; kerf: number; feed: number; pierceSec: number; title: string },
+  opts: { post: GcodePost; comp: KerfComp; kerf: number; feed: number; pierceSec: number; title: string; tab?: { mm: number; parts: Set<number> } },
 ) {
   const post = POSTS[opts.post] ?? POSTS.m07;
   const out: string[] = [];
@@ -87,7 +87,7 @@ export function planGcode(
 
   if (opts.post === "m07") out.push("%");
   comment(opts.title || "cut plan");
-  comment(`kerf ${fmt(opts.kerf)} comp ${opts.comp} feed ${feed}`);
+  comment(`kerf ${fmt(opts.kerf)} comp ${opts.comp} feed ${feed}${opts.tab ? ` microjoint ${fmt(opts.tab.mm)}` : ""}`);
   out.push(...post.header);
 
   let n = 0;
@@ -121,15 +121,30 @@ export function planGcode(
     out.push(...post.on);
     if (post.dwell && opts.pierceSec > 0) out.push(post.dwell(opts.pierceSec));
     out.push(`G01 ${opts.comp === "controller" ? `${g4x} ` : ""}${xy(start)} ${post.feed(feed)}`);
+    // الجسر (Micro-joint): الحد الخارجي للقطعة الصغيرة ما يكمل آخر كم ملم، فتبقى ماسكة باللوح لحد ما تنكسر باليد
+    const tab = !hole && opts.tab && opts.tab.mm > 0 && opts.tab.parts.has(c.part) ? opts.tab.mm : 0;
     if (arc) {
       // نصين قوس: I و J نسبة لنقطة البداية الحالية
       const g = ccw ? "G03" : "G02";
       const opp: Pt = [2 * arc.cx - start[0], 2 * arc.cy - start[1]];
       out.push(`${g} ${xy(opp)} I${fmt(arc.cx - start[0])} J${fmt(arc.cy - start[1])}`);
-      out.push(`${g} ${xy(start)} I${fmt(arc.cx - opp[0])} J${fmt(arc.cy - opp[1])}`);
+      const da = tab && tab < Math.PI * arc.r ? tab / arc.r : 0;
+      const a0 = Math.atan2(start[1] - arc.cy, start[0] - arc.cx) + (ccw ? 1 : -1) * (2 * Math.PI - da);
+      const end: Pt = da ? [arc.cx + arc.r * Math.cos(a0), arc.cy + arc.r * Math.sin(a0)] : start;
+      out.push(`${g} ${xy(end)} I${fmt(arc.cx - opp[0])} J${fmt(arc.cy - opp[1])}`);
     } else {
-      for (let i = 1; i < loop.length; i++) out.push(`G01 ${xy(loop[i])}`);
-      out.push(`G01 ${xy(start)}`);
+      const ring = [...loop, start];
+      let left = ring.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - ring[i - 1][0], q[1] - ring[i - 1][1]) : 0), 0) - tab;
+      if (left <= 0) left = Infinity; // قطعة أصغر من الجسر: تنقص كاملة
+      for (let i = 1; i < ring.length; i++) {
+        const a = ring[i - 1], b = ring[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (d >= left) {
+          out.push(`G01 ${xy([a[0] + ((b[0] - a[0]) * left) / d, a[1] + ((b[1] - a[1]) * left) / d])}`);
+          break;
+        }
+        left -= d;
+        out.push(`G01 ${xy(b)}`);
+      }
     }
     out.push(...post.off);
     if (opts.comp === "controller") out.push("G40");

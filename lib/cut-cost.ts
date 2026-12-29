@@ -1,6 +1,7 @@
 // وقت وكلفة القص من طول القص والسمك ونوع الماكنة
 // السرعات افتراضية لماكنة بلازما 130 أمبير وليزر فايبر 3 كيلوواط وأوكسي أستيلين، والمهندس يعدّلها حسب مكائن المعمل
 
+import type { CutSettings } from "./nesting";
 import { GCODE_POSTS, KERF_COMP, type GcodePost, type KerfComp } from "./gcode";
 
 export type CutMachine = "plasma" | "laser" | "oxy";
@@ -24,6 +25,10 @@ export type CutRates = {
   rapid_speed: number; // سرعة التنقل بين القطع بدون قص (ملم/دقيقة)
   lead_mm: number; // طول خط الدخول (Lead-in)
   common_line: number; // 1 = القص المشترك للحواف المستقيمة المتلاصقة، 0 = لا
+  kerf_table: string; // عرض خط القص حسب السمك "السمك:الملم"، فارغ = القيمة العامة من إعدادات القص
+  lead_table: string; // طول خط الدخول حسب السمك "السمك:الملم"، فارغ = lead_mm
+  microjoint_mm: number; // عرض الجسر اللي يمسك القطعة الصغيرة باللوح (0 = بدون)
+  microjoint_max: number; // القطع اللي أكبر ضلع بيها لحد هذا القياس تاخذ جسر (0 = كل القطع)
   gcode_post: GcodePost; // نوع كونترولر الماكنة لملف الـ G-code
   kerf_comp: KerfComp; // منو يعوّض عرض خط القص
 };
@@ -46,6 +51,10 @@ export const DEFAULT_CUT_RATES: CutRates = {
   rapid_speed: 12000,
   lead_mm: 5,
   common_line: 1,
+  kerf_table: "",
+  lead_table: "",
+  microjoint_mm: 0,
+  microjoint_max: 150,
   gcode_post: "m07",
   kerf_comp: "program",
 };
@@ -67,7 +76,33 @@ export const CUT_RATE_LABELS: Record<Exclude<keyof CutRates, "machine" | "gcode_
   rapid_speed: ["سرعة التنقل بين القطع", "ملم/دقيقة"],
   lead_mm: ["طول خط الدخول Lead-in", "ملم"],
   common_line: ["القص المشترك للحواف المتلاصقة (1 نعم، 0 لا)", ""],
+  kerf_table: ["عرض خط القص حسب السمك (فارغ = القيمة العامة)", "سمك:ملم"],
+  lead_table: ["طول خط الدخول حسب السمك (فارغ = القيمة فوگ)", "سمك:ملم"],
+  microjoint_mm: ["عرض الجسر Micro-joint اللي يمسك القطع الصغيرة (0 = بدون)", "ملم"],
+  microjoint_max: ["الجسر للقطع اللي أكبر ضلع بيها لحد (0 = كل القطع)", "ملم"],
 };
+
+// الحقول النصية: جداول "السمك:القيمة"
+export const isTextRate = (k: string) => k.endsWith("_speed") || k.endsWith("_table");
+
+// قيمة من جدول "السمك:القيمة" بالسمك المطلوب: استكمال خطي، وبرة الجدول ناخذ أقرب طرف
+export function tableAt(text: string, t: number, fallback: number) {
+  const tb = parseSpeeds(text);
+  if (!tb.length) return fallback;
+  if (t <= tb[0][0]) return tb[0][1];
+  for (let i = 1; i < tb.length; i++) {
+    const [t0, v0] = tb[i - 1], [t1, v1] = tb[i];
+    if (t <= t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+  }
+  return tb[tb.length - 1][1];
+}
+export const leadAt = (r: CutRates, t: number) => tableAt(r.lead_table, t, r.lead_mm);
+// إعدادات الترتيب ويا عرض خط القص حسب السمك إذا الجدول معبّى
+export function withTech<S extends CutSettings>(s: S, r: CutRates): S {
+  if (!parseSpeeds(r.kerf_table).length) return s;
+  return { ...s, kerfAt: (t: number) => tableAt(r.kerf_table, t, s.kerf) };
+}
+export const kerfAt = (s: CutSettings, t: number) => (s.kerfAt ? s.kerfAt(t) : s.kerf);
 
 export function mergeCutRates(stored: unknown): CutRates {
   const o = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;
@@ -81,7 +116,7 @@ export function mergeCutRates(stored: unknown): CutRates {
       if (typeof v === "string" && v in GCODE_POSTS) r.gcode_post = v as GcodePost;
     } else if (k === "kerf_comp") {
       if (typeof v === "string" && v in KERF_COMP) r.kerf_comp = v as KerfComp;
-    } else if (k.endsWith("_speed")) (r as Record<string, unknown>)[k] = String(v);
+    } else if (isTextRate(k)) (r as Record<string, unknown>)[k] = String(v);
     else if (Number.isFinite(Number(v))) (r as Record<string, unknown>)[k] = Number(v);
   }
   return r;

@@ -1,4 +1,4 @@
-import { machineFor, mergeCutRates, parseSpeeds, speedAt } from "@/lib/cut-cost";
+import { kerfAt, leadAt, machineFor, mergeCutRates, parseSpeeds, speedAt, withTech } from "@/lib/cut-cost";
 import { cutPath } from "@/lib/cut-path";
 import { getCutSettings } from "@/lib/cutting";
 import type { Geom } from "@/lib/dxf-import";
@@ -22,11 +22,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const t = Number(p.thickness);
   const m = machineFor(rates, t);
   // نفس ترتيب القص اللي بالشاشة وبملف الـ DXF؛ كل قطعة تنقص بحدها الكامل
-  const path = cutPath(placed, { kerf: s.kerf, lead: rates.lead_mm, commonLine: false, geoms });
+  const kerf = kerfAt(withTech(s, rates), t);
+  const path = cutPath(placed, { kerf, lead: leadAt(rates, t), commonLine: false, geoms });
+  // الجسور للقطع الصغيرة حتى ما تطيح أو تنگلب وتضرب الحرقة
+  const tabParts = new Set(placed.flatMap((x, i) => (!rates.microjoint_max || Math.max(x.w, x.h) <= rates.microjoint_max ? [i] : [])));
   const code = planGcode(Number(p.width_mm), path, {
     post: rates.gcode_post,
     comp: rates.kerf_comp,
-    kerf: s.kerf,
+    kerf,
+    tab: rates.microjoint_mm > 0 ? { mm: rates.microjoint_mm, parts: tabParts } : undefined,
     feed: speedAt(parseSpeeds(rates[`${m}_speed`]), t),
     pierceSec: 1 + rates[`${m}_pierce_s`] * t,
     title: `WO ${o.no} plate ${p.serial} ${p.grade} t${t} ${Number(p.length_mm)}x${Number(p.width_mm)}`,
