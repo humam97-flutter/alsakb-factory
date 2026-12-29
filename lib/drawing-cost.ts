@@ -1,7 +1,7 @@
 // من قطع المخطط ← ترتيب على الألواح ← كلفة المادة والقص والتصنيع ← الوقت بالمراحل
 // يشتغل بالمتصفح (للمعاينة المباشرة) وبالسيرفر (وقت الحفظ) بنفس الحساب
 import { cutPath, type CutPath } from "./cut-path";
-import { cutTime, CUT_MACHINE, type CutRates } from "./cut-cost";
+import { cutTime, CUT_MACHINE, kerfAt, leadAt, withTech, type CutRates } from "./cut-cost";
 import type { Geom } from "./dxf-import";
 import { paint } from "./engineering";
 import { laborLines, STAGE_SPLIT, type Line, type Rates } from "./estimate";
@@ -76,7 +76,8 @@ export function costDrawing(inp: DrawInput) {
   const nestParts = parts.map((p) => toNestPart(p, sets));
   // أشكال القطع الحرة والقطع اللي بيها فتحات، حتى ينجرب الترتيب بالشكل الحقيقي
   const shapes = Object.fromEntries(parts.filter((p) => p.shape === "poly" || p.holes > (p.shape === "ring" ? 1 : 0)).map((p) => [p.key, p.geom]));
-  const { layouts, unplaced } = nest(nestParts, inp.useStock ? inp.plates : [], inp.settings, shapes);
+  const tech = withTech(inp.settings, inp.cut);
+  const { layouts, unplaced } = nest(nestParts, inp.useStock ? inp.plates : [], tech, shapes);
   const byKey = new Map(parts.map((p) => [p.key, p]));
 
   // لكل نوع وسمك: الألواح والوزن والقص
@@ -92,7 +93,7 @@ export function costDrawing(inp: DrawInput) {
     groups.set(k, g);
   }
   // مسار القص لكل لوح: التنقل بين القطع والحواف المشتركة
-  const paths: CutPath[] = layouts.map((l) => cutPath(l.placed, { kerf: inp.settings.kerf, lead: inp.cut.lead_mm, commonLine: !!inp.cut.common_line, geoms: shapes }));
+  const paths: CutPath[] = layouts.map((l) => cutPath(l.placed, { kerf: kerfAt(tech, Number(l.plate.thickness)), lead: leadAt(inp.cut, Number(l.plate.thickness)), commonLine: !!inp.cut.common_line, geoms: shapes }));
   for (const [li, l] of layouts.entries()) {
     const g = groups.get(gk(l.plate.grade, Number(l.plate.thickness)));
     if (!g) continue;

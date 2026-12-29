@@ -44,7 +44,7 @@ export type Layout = {
   scrap_kg: number;
   yield: number; // نسبة الاستغلال من وزن اللوح
 };
-export type CutSettings = { kerf: number; edge: number; minRemnant: number; sizes: [number, number][] };
+export type CutSettings = { kerf: number; edge: number; minRemnant: number; sizes: [number, number][]; kerfAt?: (thickness: number) => number };
 
 const EPS = 1e-6;
 
@@ -273,6 +273,16 @@ function seeded(seed: number) {
 // نجرب أكثر من ترتيب ونختار اللي يعطي أقل ألواح جديدة ثم أقل هدر
 // shapes: شكل كل قطعة (حسب id) إذا عندنا رسمها، فنجرب الترتيب بالشكل الحقيقي كمان
 export function nest(parts: Part[], plates: Plate[], s: CutSettings, shapes?: Record<string, Geom | null | undefined>): Result {
+  // عرض خط القص يختلف حسب السمك: كل سمك يترتب لوحده بعرضه
+  if (s.kerfAt) {
+    const out: Result = { layouts: [], unplaced: [] };
+    for (const t of new Set(parts.map((p) => Number(p.thickness)))) {
+      const r = nest(parts.filter((p) => Number(p.thickness) === t), plates, { ...s, kerf: s.kerfAt(t), kerfAt: undefined }, shapes);
+      out.layouts.push(...r.layouts);
+      out.unplaced.push(...r.unplaced);
+    }
+    return out;
+  }
   let best: Result | null = null;
   let bestKey: number[] = [];
   const runs: [Order, Packer][] = ORDERS.map((o) => [o, rectPacker(s)]);

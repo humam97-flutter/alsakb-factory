@@ -1,6 +1,6 @@
 import { Alert, type PageProps } from "@/components/ui";
 import { can, requireRole } from "@/lib/auth";
-import { CUT_MACHINE, CUT_RATE_LABELS, mergeCutRates, type CutRates } from "@/lib/cut-cost";
+import { CUT_MACHINE, CUT_RATE_LABELS, isTextRate, mergeCutRates, type CutRates } from "@/lib/cut-cost";
 import { GCODE_POSTS, KERF_COMP } from "@/lib/gcode";
 import { supabase } from "@/lib/supabase/server";
 import { saveCutRates } from "../actions";
@@ -22,9 +22,9 @@ export default async function CutRatesPage({ searchParams }: PageProps) {
             <select name="machine" defaultValue={r.machine}>{Object.entries(CUT_MACHINE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </label>
           {(Object.keys(CUT_RATE_LABELS) as (keyof typeof CUT_RATE_LABELS)[]).map((k) => (
-            <label key={k} className={k.endsWith("_speed") ? "full" : undefined}>
+            <label key={k} className={isTextRate(k) ? "full" : undefined}>
               {CUT_RATE_LABELS[k][0]} <small>{CUT_RATE_LABELS[k][1]}</small>
-              <input name={k} defaultValue={String(r[k as keyof CutRates])} dir={k.endsWith("_speed") ? "ltr" : undefined} inputMode={k.endsWith("_speed") ? undefined : "decimal"} />
+              <input name={k} defaultValue={String(r[k as keyof CutRates])} dir={isTextRate(k) ? "ltr" : undefined} inputMode={isTextRate(k) ? undefined : "decimal"} />
             </label>
           ))}
         </div>

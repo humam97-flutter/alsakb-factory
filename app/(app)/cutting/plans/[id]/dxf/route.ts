@@ -1,4 +1,4 @@
-import { mergeCutRates } from "@/lib/cut-cost";
+import { kerfAt, leadAt, mergeCutRates, withTech } from "@/lib/cut-cost";
 import { cutPath } from "@/lib/cut-path";
 import { getCutSettings } from "@/lib/cutting";
 import { planDxf } from "@/lib/dxf";
@@ -21,7 +21,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   // الحدود بترتيب القص ويا خطوط الدخول
   const [s, { data: st }] = await Promise.all([getCutSettings(), db.from("settings").select("cut_rates").eq("id", 1).maybeSingle()]);
   const rates = mergeCutRates(st?.cut_rates);
-  const path = cutPath(placed, { kerf: s.kerf, lead: rates.lead_mm, commonLine: false, geoms });
+  const t = Number(p.thickness);
+  const path = cutPath(placed, { kerf: kerfAt(withTech(s, rates), t), lead: leadAt(rates, t), commonLine: false, geoms });
   const { dxf } = planDxf(Number(p.length_mm), Number(p.width_mm), placed, c.remnants as Rect[], { title: `WO ${o.no} plate ${p.serial} ${p.grade} t${Number(p.thickness)}`, withRemnants, geoms, path });
   const name = `WO${o.no}-plate${p.serial}-${String(p.grade).replace(/[^A-Za-z0-9]+/g, "")}-t${Number(p.thickness)}.dxf`;
   return new Response(dxf, { headers: { "Content-Type": "application/dxf", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" } });
