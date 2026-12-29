@@ -3,7 +3,7 @@
 // الدائرة والحلقة تاخذ مربع بقدر قطرها، لكن وزنها يُحسب على مساحتها الحقيقية.
 // وإذا انطت أشكال القطع (من مخطط DXF) نجرب كمان الترتيب بالشكل الحقيقي (nest-shape) وناخذ الأحسن.
 import type { Geom } from "./dxf-import";
-import { ANGLES, basicGeom, cellFor, holeStarts, rasterize, Sheet, type Ang, type ShapeItem } from "./nest-shape";
+import { anglesFor, basicGeom, cellFor, holeStarts, rasterize, Sheet, type Ang, type ShapeItem } from "./nest-shape";
 
 export type PartShape = "rect" | "circle" | "ring";
 export type Part = {
@@ -196,7 +196,7 @@ const rectPacker = (s: CutSettings): Packer => {
 };
 
 // الترتيب بالشكل الحقيقي على شبكة خلايا
-function shapePacker(s: CutSettings, shapes: Record<string, Geom | null | undefined>): Packer {
+function shapePacker(s: CutSettings, shapes: Record<string, Geom | null | undefined>, extraAngles: number): Packer {
   const cache = new Map<string, ShapeItem & { geom: Geom; bw: number; bh: number }>();
   const itemOf = (p: Part, cell: number) => {
     const k = `${p.id}|${cell}`;
@@ -206,9 +206,10 @@ function shapePacker(s: CutSettings, shapes: Record<string, Geom | null | undefi
       const geom = shapes[p.id] ?? basicGeom(p.shape, bw, bh, p.inner_mm);
       const square = Math.abs(bw - bh) < EPS && !shapes[p.id] && p.shape !== "rect";
       const rasters: ShapeItem["rasters"] = {};
-      // القرص والحلقة ما يفرق تدويرهم
-      for (const a of square ? ([0] as Ang[]) : ANGLES) rasters[a] = rasterize(geom, a, bw, bh, cell, s.kerf);
-      it = { key: p.id, rasters, area: partArea(p), geom, bw, bh };
+      // القرص والحلقة ما يفرق تدويرهم؛ القطع المرسومة تنجرب بزوايا أضلاعها المائلة كمان
+      const angles: Ang[] = square ? [0] : anglesFor(geom, shapes[p.id] ? extraAngles : 0);
+      for (const a of angles) rasters[a] = rasterize(geom, a, bw, bh, cell, s.kerf);
+      it = { key: p.id, angles, rasters, area: partArea(p), geom, bw, bh };
       cache.set(k, it);
     }
     return it;
@@ -240,7 +241,7 @@ function shapePacker(s: CutSettings, shapes: Record<string, Geom | null | undefi
         h: r.bh,
         ...(p.shape !== "rect" ? { d: Number(p.diameter_mm) } : {}),
         ...(p.shape === "ring" ? { inner: Number(p.inner_mm) } : {}),
-        rot: spot.ang === 90 || spot.ang === 270,
+        rot: spot.ang % 90 === 0 ? spot.ang === 90 || spot.ang === 270 : true,
         ...(spot.ang ? { ang: spot.ang } : {}),
       });
     }
@@ -264,6 +265,10 @@ const ORDERS: Order[] = [
   (a, b) => Math.min(b.w, b.h) - Math.min(a.w, a.h) || b.area - a.area, // الضلع الأقصر أولاً
 ];
 type Result = { layouts: Layout[]; unplaced: { part: Part; qty: number }[] };
+function seeded(seed: number) {
+  let x = (seed >>> 0) || 1;
+  return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
 
 // نجرب أكثر من ترتيب ونختار اللي يعطي أقل ألواح جديدة ثم أقل هدر
 // shapes: شكل كل قطعة (حسب id) إذا عندنا رسمها، فنجرب الترتيب بالشكل الحقيقي كمان
@@ -274,8 +279,21 @@ export function nest(parts: Part[], plates: Plate[], s: CutSettings, shapes?: Re
   // الشغلات الضخمة جداً تبقى على الترتيب المستطيلي حتى ما يطول الحساب
   const units = parts.reduce((a, p) => a + Math.max(0, p.qty), 0);
   if (shapes && units <= 1500 && parts.some((p) => shapes[p.id] || p.shape !== "rect")) {
-    const sp = shapePacker(s, shapes);
-    runs.push([ORDERS[1], sp], [ORDERS[0], sp]);
+    // زوايا إضافية حسب حجم الشغلة حتى يبقى الحساب سريع
+    const sp = shapePacker(s, shapes, units <= 300 ? 3 : 1);
+    runs.push([ORDERS[1], sp], [ORDERS[0], sp], [ORDERS[2], sp]);
+    // ترتيبات إضافية: المساحة الأكبر أولاً ويا خلط بسيط بين القطع المتقاربة بالحجم.
+    // عددها حسب حجم الشغلة، والعشوائية ثابتة فنفس الشغلة تطلع نفس النتيجة كل مرة (المعاينة = الحفظ)
+    const rnd = seeded(units * 7919 + parts.length);
+    for (let k = 0, n = units <= 200 ? 3 : units <= 600 ? 2 : 0; k < n; k++) {
+      const noise = new Map<Part, number>();
+      const f = (u: Unit) => {
+        let v = noise.get(u.part);
+        if (v === undefined) noise.set(u.part, (v = 1 + (rnd() - 0.5) * 0.4));
+        return u.area * v;
+      };
+      runs.push([(a, b) => f(b) - f(a), sp]);
+    }
   }
   for (const [o, pk] of runs) {
     const r = nestOnce(parts, plates, o, pk);
