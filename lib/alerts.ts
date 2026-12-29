@@ -1,6 +1,8 @@
 import { cache } from "react";
 import { can, type Me } from "./auth";
 import { addDays, money, num, today } from "./labels";
+import { hoursPerCalendarDay, partLife, type Usage } from "./machines";
+import { planState } from "./maintenance";
 import { supabase } from "./supabase/server";
 
 export type AlertItem = { level: "bad" | "warn"; group: string; text: string; href: string };
@@ -21,8 +23,8 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
     db.from("work_orders").select("id, no, product, due_date, status").in("status", ["new", "in_progress", "on_hold", "done"]).lte("due_date", addDays(t, 2)),
     db.from("materials").select("id, name, spec, qty, min_qty, unit").not("min_qty", "is", null),
     db.from("machines").select("id, code, name, status").in("status", ["broken"]),
-    db.from("maintenance_plans").select("id, task, next_due, machine:machines(code, name)").eq("active", true).lte("next_due", t),
-    db.from("maintenance").select("id").neq("state", "done"),
+    db.from("maintenance_plans").select("id, task, machine_id, every_days, every_hours, last_done, last_hours, next_due, machine:machines(code, name, hours_day)").eq("active", true),
+    db.from("maintenance").select("id, priority").neq("state", "done"),
     can.finance(r) ? db.from("purchase_requests").select("id, description").eq("status", "pending") : none,
     can.docs(r)
       ? db.from("documents").select("id, ref_no, subject, status, due_date, expires_on").neq("status", "archived").or(`and(status.eq.pending,due_date.lte.${t}),expires_on.lte.${addDays(t, 30)}`)
@@ -37,11 +39,23 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
     out.push({ level: late ? "bad" : "warn", group: "أوامر العمل", text: `#${o.no} ${o.product}: ${late ? "متأخر من" : "التسليم"} ${o.due_date}`, href: `/orders/${o.id}` });
   }
   for (const m of machines.data ?? []) out.push({ level: "bad", group: "المكائن", text: `${m.code}. ${m.name} عاطلة`, href: `/machines/${m.id}` });
-  for (const p of plans.data ?? []) {
-    const m = p.machine as unknown as { code: string; name: string };
-    out.push({ level: "warn", group: "الصيانة", text: `${m.code}. ${m.name}: ${p.task} (من ${p.next_due})`, href: "/maintenance" });
+  // الخطط بالساعات تحتاج عداد الماكنة، فنجيبه بس إذا أكو خطط بالساعات
+  const hourPlans = (plans.data ?? []).filter((p) => p.every_hours);
+  const usage = new Map<string, Usage>();
+  if (hourPlans.length) {
+    const { data: us } = await db.from("machine_usage").select("*").in("machine_id", [...new Set(hourPlans.map((p) => p.machine_id))]);
+    for (const u of us ?? []) usage.set(u.machine_id, u as Usage);
   }
-  if ((maint.data?.length ?? 0) > 0) out.push({ level: "warn", group: "الصيانة", text: `${maint.data!.length} عطل مفتوح`, href: "/maintenance" });
+  for (const p of plans.data ?? []) {
+    const m = p.machine as unknown as { code: string; name: string; hours_day: number };
+    const s = planState(p, usage.get(p.machine_id) ?? null, Number(m?.hours_day ?? 8), t);
+    if (s.tone !== "bad") continue;
+    out.push({ level: "warn", group: "الصيانة", text: `${m.code}. ${m.name}: ${p.task} (${s.byHours && s.leftHours !== null ? `فاتت ${Math.round(-s.leftHours)} ساعة` : `من ${s.due}`})`, href: `/maintenance/plans/${p.id}` });
+  }
+  const openM = maint.data ?? [];
+  const urgentM = openM.filter((x) => x.priority === "urgent").length;
+  if (urgentM) out.push({ level: "bad", group: "الصيانة", text: `${urgentM} بلاغ عطل عاجل`, href: "/maintenance" });
+  if (openM.length > urgentM) out.push({ level: "warn", group: "الصيانة", text: `${openM.length - urgentM} أمر صيانة مفتوح`, href: "/maintenance" });
   if (can.stock(r) || can.finance(r) || can.production(r)) {
     for (const m of (materials.data ?? []).filter((m) => Number(m.qty) <= Number(m.min_qty))) {
       out.push({ level: Number(m.qty) <= 0 ? "bad" : "warn", group: "المخزن", text: `${m.name}${m.spec ? " " + m.spec : ""}: باقي ${num(m.qty)} ${m.unit}`, href: "/stock/reorder" });
@@ -59,6 +73,25 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
   }
   // كل قسم من هذي يحتاج طلب ثاني لقاعدة البيانات؛ نشغلها كلها سوية بدل وحدة ورا وحدة
   const steps: ((out: AlertItem[]) => Promise<void>)[] = [
+    async (out: AlertItem[]) => {
+      // قطع المكائن اللي حان تبديلها حسب عمرها
+      if (can.production(r)) {
+        const [{ data: ps }, { data: ch }, { data: us }, { data: ms }] = await Promise.all([
+          db.from("machine_parts").select("id, machine_id, name, life_hours, life_days, installed_on, installed_hours").eq("active", true),
+          db.from("part_changes").select("part_id, day, hours_at"),
+          db.from("machine_usage").select("*"),
+          db.from("machines").select("id, code, name, hours_day"),
+        ]);
+        const uBy = new Map((us ?? []).map((u) => [u.machine_id, u as Usage]));
+        const mBy = new Map((ms ?? []).map((m) => [m.id, m]));
+        for (const p of ps ?? []) {
+          const m = mBy.get(p.machine_id);
+          const u = uBy.get(p.machine_id) ?? null;
+          const l = partLife(p, ch ?? [], u ? Number(u.hours_total) : 0, hoursPerCalendarDay(u, Number(m?.hours_day ?? 8)), t);
+          if (l.tone === "bad") out.push({ level: "warn", group: "الصيانة", text: `${m?.code}. ${m?.name}: حان تبديل ${p.name}`, href: `/machines/${p.machine_id}/parts/${p.id}` });
+        }
+      }
+    },
     async (out: AlertItem[]) => {
       if (invoices.data?.length) {
         const ids = invoices.data.map((i) => i.id);
