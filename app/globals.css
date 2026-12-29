@@ -320,6 +320,19 @@ img.mark { border-radius: 9px; object-fit: contain; background: #fff; flex: none
 .nest-order { fill: var(--bad); font-family: var(--f-body); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .nest-t.rem { fill: var(--ok); font-weight: 600; }
 .nest-dim { fill: var(--muted); font-family: var(--f-num); }
+.nest-drag { cursor: grab; }
+.nest-drag.on .nest-part { stroke-width: 3; fill: color-mix(in srgb, var(--c) 40%, var(--panel)); }
+.nest-drag.bad .nest-part { fill: color-mix(in srgb, var(--bad) 30%, var(--panel)); }
+.nest-edit svg:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
+.tube-list { display: grid; gap: 12px; margin-top: 14px; }
+.tube-meta { font-size: 13px; margin-bottom: 4px; }
+.tube-bar { display: flex; height: 28px; border-radius: 6px; overflow: hidden; background: var(--chip); border: 1px solid var(--line); direction: ltr; }
+.tube-cut { display: flex; align-items: center; justify-content: center; min-width: 2px; background: color-mix(in srgb, var(--c) 30%, var(--panel)); border-inline-end: 1px solid var(--c); overflow: hidden; }
+.tube-cut i { font-style: normal; font-size: 11px; font-family: var(--f-num); color: var(--ink); white-space: nowrap; }
+.tube-trim { background: var(--muted); opacity: .4; }
+.tube-rem { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--ok) 25%, transparent) 0 6px, transparent 6px 12px); }
+.tube-scrap { background: color-mix(in srgb, var(--bad) 18%, var(--chip)); }
+.tube-cuts { margin-top: 3px; font-size: 12px; }
 .nest-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
 .nest-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
 .nest-head h3 { margin: 0; font-size: 15px; font-family: var(--f-display); }
