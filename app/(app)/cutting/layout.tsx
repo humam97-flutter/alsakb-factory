@@ -9,6 +9,7 @@ export default function CuttingLayout({ children }: { children: React.ReactNode 
             { href: "/cutting", label: "الألواح" },
             { href: "/cutting/plans", label: "مخططات القص" },
             { href: "/cutting/import", label: "رفع مخطط تصميم DXF" },
+            { href: "/cutting/tubes", label: "قص الأنابيب والمقاطع" },
             { href: "/cutting/report", label: "تقرير الهدر والخسارة" },
           ]}
         />
