@@ -7,7 +7,7 @@ export const ROLE: Record<string, string> = {
 };
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "mut";
-type Opt = { label: string; tone: Tone };
+export type Opt = { label: string; tone: Tone };
 
 export const ORDER_STATUS: Record<string, Opt> = {
   new: { label: "جديد", tone: "info" },

@@ -12,10 +12,12 @@ import { OrderFiles } from "./files";
 import { OrderQuality } from "./quality";
 import { OrderCutting } from "./cutting";
 import { waLink } from "@/lib/share";
+import { OrderBom, OrderReadiness, StageMore, type Log } from "./production";
+import { applyRouting, duplicateOrder, holdOrder, moveStage, resumeOrder, routingFromOrder } from "../../production/wo-actions";
 
 export default async function OrderPage({ params, searchParams }: IdPageProps) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, ok } = await searchParams;
   const me = await getMe();
   const db = await supabase();
   const [{ data: o }, { data: stages }, { data: moves }, { data: cost }, { data: machines }, { data: workers }] = await Promise.all([
@@ -26,6 +28,11 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
     db.from("machines").select("id, code, name"),
     db.from("workers").select("id, full_name").eq("active", true).order("full_name"),
   ]);
+  const [{ data: logsRaw }, { data: routings }] = await Promise.all([
+    db.from("stage_time_logs").select("id, stage_id, worker_id, kind, reason, started_at, ended_at, minutes, note").eq("order_id", id).order("started_at"),
+    db.from("routings").select("id, name").eq("active", true).order("position"),
+  ]);
+  const logs = (logsRaw ?? []) as Log[];
   const { data: dnotes } = await db.from("delivery_notes").select("id, no, day, lines:delivery_lines(qty)").eq("order_id", id).order("no");
   const { data: drws } = await db.from("drawings").select("id, no, title, customer_ref").eq("order_id", id).order("no");
   const { data: cuts } = await db.from("cut_plans").select("material_cost").eq("order_id", id).eq("status", "done");
@@ -58,7 +65,7 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
 
   return (
     <>
-      <Alert error={error} />
+      <Alert error={error} ok={ok} />
       <div className="bar">
         <h2>
           أمر عمل #{o.no} · {o.product}
@@ -122,6 +129,52 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
         )}
       </div>
 
+      {o.status === "on_hold" && (
+        <div className="alert" role="status" style={{ marginBottom: 10 }}>
+          الأمر متوقف{o.hold_reason ? `: ${o.hold_reason}` : ""}
+          {can.production(me.role) && (
+            <form action={resumeOrder} style={{ display: "inline", marginInlineStart: 10 }}>
+              <input type="hidden" name="order_id" value={o.id} />
+              <button className="btn sm" type="submit">▶ استئناف</button>
+            </form>
+          )}
+        </div>
+      )}
+      {can.production(me.role) && (
+        <div className="row noprint" style={{ gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+          {["new", "in_progress"].includes(o.status) && (
+            <form action={holdOrder} className="row" style={{ gap: 4 }}>
+              <input type="hidden" name="order_id" value={o.id} />
+              <input name="reason" placeholder="سبب الإيقاف" aria-label="سبب الإيقاف" style={{ width: 160 }} list="hold-reasons" />
+              <datalist id="hold-reasons">
+                {["انتظار مواد", "انتظار موافقة الزبون", "تعديل بالخريطة", "انتظار دفعة", "عطل ماكنة"].map((r) => <option key={r} value={r} />)}
+              </datalist>
+              <button className="btn ghost sm" type="submit">⏸ إيقاف الأمر</button>
+            </form>
+          )}
+          {!(stages ?? []).some((s) => s.status !== "waiting") && (routings ?? []).length > 0 && (
+            <form action={applyRouting} className="row" style={{ gap: 4 }}>
+              <input type="hidden" name="order_id" value={o.id} />
+              <select name="routing_id" aria-label="مسار التصنيع" defaultValue={o.routing_id ?? ""} style={{ width: 170 }}>
+                <option value="">مسار تصنيع جاهز…</option>
+                {(routings ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+              <button className="btn ghost sm" type="submit">تطبيق المسار</button>
+            </form>
+          )}
+          <form action={duplicateOrder}>
+            <input type="hidden" name="order_id" value={o.id} />
+            <button className="btn ghost sm" type="submit">⧉ نسخ الأمر</button>
+          </form>
+          {(stages ?? []).length > 0 && (
+            <form action={routingFromOrder}>
+              <input type="hidden" name="order_id" value={o.id} />
+              <button className="btn ghost sm" type="submit">حفظ المراحل كمسار</button>
+            </form>
+          )}
+        </div>
+      )}
+
       <div className="panel kv">
         {info
           .filter(([, v]) => v)
@@ -145,6 +198,8 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
           ))}
         </p>
       )}
+
+      <OrderReadiness order={o} stages={stages ?? []} />
 
       <OrderFiles orderId={o.id} canEdit={can.production(me.role)} />
 
@@ -187,6 +242,18 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
                 <Pill map={STAGE_STATUS} value={s.status} />
               )}
               {can.production(me.role) && (
+                <span className="seg" role="group" aria-label="ترتيب">
+                  {(["up", "down"] as const).map((d) => (
+                    <form key={d} action={moveStage} style={{ display: "contents" }}>
+                      <input type="hidden" name="order_id" value={o.id} />
+                      <input type="hidden" name="stage_id" value={s.id} />
+                      <input type="hidden" name="dir" value={d} />
+                      <button type="submit" aria-label={d === "up" ? "لفوق" : "لجوه"}>{d === "up" ? "↑" : "↓"}</button>
+                    </form>
+                  ))}
+                </span>
+              )}
+              {can.production(me.role) && (
                 <form action={deleteStage}>
                   <input type="hidden" name="order_id" value={o.id} />
                   <input type="hidden" name="stage_id" value={s.id} />
@@ -195,6 +262,7 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
                   </button>
                 </form>
               )}
+              <StageMore s={s} orderId={o.id} orderQty={o.qty ? Number(o.qty) : null} logs={logs.filter((l) => l.stage_id === s.id)} workers={workers ?? []} wName={wName} canEdit={can.production(me.role)} canWork={can.stages(me.role)} />
             </li>
           ))}
         </ol>
@@ -216,6 +284,8 @@ export default async function OrderPage({ params, searchParams }: IdPageProps) {
           </form>
         )}
       </div>
+
+      <OrderBom orderId={o.id} canEdit={can.production(me.role) || can.stock(me.role)} stages={(stages ?? []).map((s) => ({ id: s.id, name: s.name }))} />
 
       <OrderCutting orderId={o.id} role={me.role} />
 
