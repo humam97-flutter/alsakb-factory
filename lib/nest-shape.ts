@@ -3,17 +3,42 @@
 // مع نص عرض خط القص حواليها. القطعة تنحط بأي مكان فارغ، حتى داخل فتحة قطعة ثانية، وبعدين
 // تنزلق لليسار ولتحت لحد ما تلزگ بغيرها. هذا يخلي القطع غير المستطيلة تتداخل وحدة ويا الثانية.
 // الخلايا تحسب بزيادة (أي خلية يلمسها الشكل تعتبر مشغولة) فالقطع ما تتداخل أبداً.
-import type { Geom, Pt } from "./dxf-import";
+import { orient, type Geom, type Pt } from "./dxf-import";
 
-export type Ang = 0 | 90 | 180 | 270;
+export type Ang = number; // بالدرجات
 export const ANGLES: Ang[] = [0, 90, 180, 270];
 
-// تدوير نقطة داخل المستطيل المحيط (w×h) بزاوية، والنتيجة بنفس المستطيل بعد التدوير
-export function rotPt(p: Pt, ang: Ang, w: number, h: number): Pt {
-  if (ang === 90) return [p[1], w - p[0]];
-  if (ang === 180) return [w - p[0], h - p[1]];
-  if (ang === 270) return [h - p[1], p[0]];
-  return [p[0], p[1]];
+// زوايا التجربة لقطعة: الأربع الأساسية، وزوايا تخلي أطول أضلاع الغلاف المحدب أفقية
+// (مثل القطعة المرسومة مايلة، أو المثلث اللي ضلعه المائل يلزگ بضلع مثلث ثاني)
+export function anglesFor(g: Geom, extra: number): Ang[] {
+  const out = new Set<number>(ANGLES);
+  if (extra > 0) {
+    const hull = convexHull(g.outer);
+    const edges = hull
+      .map((p, i) => { const q = hull[(i + 1) % hull.length]; return { len: Math.hypot(q[0] - p[0], q[1] - p[1]), th: (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI }; })
+      .sort((x, y) => y.len - x.len);
+    const longest = edges[0]?.len ?? 0;
+    let added = 0;
+    for (const e of edges) {
+      if (added >= extra || e.len < longest * 0.25) break;
+      const base = Math.round((((e.th % 90) + 90) % 90) * 10) / 10;
+      if (base < 0.5 || base > 89.5) continue; // ضلع أفقي أو عمودي أصلاً
+      if ([...out].some((v) => Math.abs((((v - base) % 90) + 90) % 90) < 1 || Math.abs((((v - base) % 90) + 90) % 90 - 90) < 1)) continue;
+      for (const k of [0, 90, 180, 270]) out.add(base + k);
+      added++;
+    }
+  }
+  return [...out];
+}
+
+function convexHull(pts: Pt[]): Pt[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: Pt[] = [], up: Pt[] = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
 }
 
 // الشكل كحلقات مضلعة: الحد الخارجي والفتحات (الدوائر تتحول لمضلع)
@@ -88,9 +113,9 @@ export type Raster = { w: number; h: number; bw: number; bh: number; rows: Run[]
 // تحويل الشكل (بعد التدوير) لخلايا: الخلية مشغولة إذا مركزها داخل المادة،
 // أو قريب من حافة الشكل بأقل من نص خط القص + نص قطر الخلية
 export function rasterize(g: Geom, ang: Ang, bw0: number, bh0: number, cell: number, kerf: number): Raster {
-  const rot = ang === 90 || ang === 270;
-  const bw = rot ? bh0 : bw0, bh = rot ? bw0 : bh0;
-  const loops = loopsOf(g).map((l) => l.map((p) => rotPt(p, ang, bw0, bh0)));
+  const o = orient(g, ang, bw0, bh0);
+  const bw = o.w, bh = o.h;
+  const loops = loopsOf(g).map((l) => l.map(o.f));
   const off = kerf / 2;
   const w = Math.max(1, Math.ceil((bw + kerf) / cell)), h = Math.max(1, Math.ceil((bh + kerf) / cell));
   const grid = new Uint8Array(w * h);
@@ -146,7 +171,7 @@ export function rasterize(g: Geom, ang: Ang, bw0: number, bh0: number, cell: num
 }
 
 // ---------- اللوح ----------
-export type ShapeItem = { key: string; rasters: Partial<Record<Ang, Raster>>; area: number };
+export type ShapeItem = { key: string; angles: Ang[]; rasters: Partial<Record<Ang, Raster>>; area: number };
 export type ShapeSpot = { item: ShapeItem; ang: Ang; x: number; y: number; w: number; h: number };
 
 export class Sheet {
@@ -206,11 +231,12 @@ export class Sheet {
     let best: { ang: Ang; cx: number; cy: number; s1: number; s2: number } | null = null;
     const seen = new Set<number>();
     for (const [x0, y0] of this.candidates())
-      for (const ang of ANGLES) {
+      for (let ai = 0; ai < item.angles.length; ai++) {
+        const ang = item.angles[ai];
         const r = item.rasters[ang];
         if (!r || !this.free(r, x0, y0)) continue;
         const [cx, cy] = this.settle(r, x0, y0);
-        const key = (cx * 4 + ANGLES.indexOf(ang)) * 100003 + cy;
+        const key = (cx * 64 + ai) * 100003 + cy;
         if (seen.has(key)) continue;
         seen.add(key);
         const s1 = cx + r.w, s2 = cy + r.h;
@@ -229,8 +255,12 @@ export function cellFor(L: number, W: number) {
 export function holeStarts(g: Geom, ang: Ang, bw0: number, bh0: number, cell: number, kerf: number, cx: number, cy: number): [number, number][] {
   const out: [number, number][] = [];
   for (const h of g.holes) {
-    const pts = h.kind === "circle" ? [[h.cx - h.r, h.cy - h.r], [h.cx + h.r, h.cy + h.r]] as Pt[] : h.pts;
-    const rp = pts.map((p) => rotPt(p, ang, bw0, bh0));
+    const o = orient(g, ang, bw0, bh0);
+    let rp: Pt[];
+    if (h.kind === "circle") {
+      const c = o.f([h.cx, h.cy]);
+      rp = [[c[0] - h.r, c[1] - h.r], [c[0] + h.r, c[1] + h.r]];
+    } else rp = h.pts.map(o.f);
     const minX = Math.min(...rp.map((p) => p[0])), minY = Math.min(...rp.map((p) => p[1]));
     const maxX = Math.max(...rp.map((p) => p[0])), maxY = Math.max(...rp.map((p) => p[1]));
     if (maxX - minX < 4 * cell || maxY - minY < 4 * cell) continue;

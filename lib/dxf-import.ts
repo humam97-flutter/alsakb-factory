@@ -411,15 +411,32 @@ export function extractParts(m: DxfModel, ignore: Set<number>): ImportedPart[] {
   return parts;
 }
 
-// تدوير الشكل 90 درجة بنفس طريقة الترتيب على اللوح: (x, y) ← (y, w - x)
-// الشكل بمكانه على اللوح: التدوير (0، 90، 180، 270) ثم الإزاحة
+// تدوير الشكل بأي زاوية بالدرجات، بنفس اتجاه الـ 90: (x, y) ← (y, w - x)، وبعدين إزاحته حتى يبدي مستطيله المحيط من الصفر
+// مضاعفات الـ 90 تنحسب بالضبط من الأبعاد الأصلية (w0 × h0)، والزوايا الثانية من نقاط الحد الخارجي
+export function orient(g: Geom, ang: number, w0?: number, h0?: number): { f: (q: Pt) => Pt; w: number; h: number } {
+  const a = ((Math.round(ang * 100) / 100) % 360 + 360) % 360;
+  if (a % 90 === 0) {
+    const w = w0 ?? Math.max(...g.outer.map((q) => q[0])), h = h0 ?? Math.max(...g.outer.map((q) => q[1]));
+    const f = (q: Pt): Pt => (a === 90 ? [q[1], w - q[0]] : a === 180 ? [w - q[0], h - q[1]] : a === 270 ? [h - q[1], q[0]] : q);
+    return { f, w: a === 90 || a === 270 ? h : w, h: a === 90 || a === 270 ? w : h };
+  }
+  const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180);
+  const r = (q: Pt): Pt => [q[0] * c + q[1] * s, -q[0] * s + q[1] * c];
+  const pts = g.outer.map(r);
+  const x0 = Math.min(...pts.map((q) => q[0])), y0 = Math.min(...pts.map((q) => q[1]));
+  const x1 = Math.max(...pts.map((q) => q[0])), y1 = Math.max(...pts.map((q) => q[1]));
+  return { f: (q) => { const [x, y] = r(q); return [x - x0, y - y0]; }, w: x1 - x0, h: y1 - y0 };
+}
+
+// الشكل بمكانه على اللوح: التدوير (0، 90، 180، 270 أو أي زاوية ثانية) ثم الإزاحة
 // p.w و p.h هي أبعاد القطعة بعد التدوير
 export function placeGeom(g: Geom, p: { x: number; y: number; w: number; h: number; rot: boolean; ang?: number }): Geom {
   const ang = p.ang ?? (p.rot ? 90 : 0);
-  const w = p.rot ? p.h : p.w, h = p.rot ? p.w : p.h; // الأبعاد الأصلية
-  const r = (q: Pt): Pt => (ang === 90 ? [q[1], w - q[0]] : ang === 180 ? [w - q[0], h - q[1]] : ang === 270 ? [h - q[1], q[0]] : q);
+  const quarter = Math.abs(ang % 90) < 1e-9;
+  const w = quarter && p.rot ? p.h : p.w, h = quarter && p.rot ? p.w : p.h; // الأبعاد الأصلية
+  const { f } = quarter ? orient(g, ang, w, h) : orient(g, ang);
   const t = (q: Pt): Pt => {
-    const [x, y] = r(q);
+    const [x, y] = f(q);
     return [p.x + x, p.y + y];
   };
   return {
