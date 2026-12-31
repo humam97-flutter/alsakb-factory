@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Alert, type IdPageProps } from "@/components/ui";
 import { can, requireRole } from "@/lib/auth";
-import { ASSET_CATEGORY, ASSET_LIFE, money, num, PAY_METHOD, PURCHASE_KIND, STOCK_PURCHASE } from "@/lib/labels";
+import { ASSET_CATEGORY, ASSET_LIFE, MATERIAL_KINDS, money, num, PAY_METHOD, PURCHASE_KIND, STOCK_PURCHASE, UNITS } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
 import { addPurchaseLine, deletePurchase, deletePurchaseLine, deleteSupplierPayment, receivePurchase } from "../../actions";
 import { assetFromLine } from "../../../assets/actions";
@@ -14,7 +14,7 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
   const { id } = await params;
   const { error, ok, edit } = await searchParams;
   const db = await supabase();
-  const [{ data: inv }, { data: lines }, { data: tot }, { data: payments }, { data: suppliers }, { data: materials }, { data: orders }] = await Promise.all([
+  const [{ data: inv }, { data: lines }, { data: tot }, { data: payments }, { data: suppliers }, { data: materials }, { data: orders }, { data: stores }] = await Promise.all([
     db.from("purchase_invoices").select("*, supplier:suppliers(id, name), order:work_orders(id, no, product)").eq("id", id).maybeSingle(),
     db.from("purchase_lines").select("*, material:materials(name, currency)").eq("invoice_id", id).order("position"),
     db.from("purchase_totals").select("*").eq("invoice_id", id).maybeSingle(),
@@ -22,6 +22,7 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
     db.from("suppliers").select("id, name").order("name"),
     db.from("materials").select("id, name, spec, unit, unit_price, currency").order("name"),
     db.from("work_orders").select("id, no, product").not("status", "in", "(delivered,cancelled)").order("no", { ascending: false }).limit(200),
+    db.from("stores").select("id, name, is_default").order("name"),
   ]);
   if (!inv) notFound();
   const s = inv.supplier as { id: string; name: string };
@@ -112,6 +113,38 @@ export default async function PurchaseInvoicePage({ params, searchParams }: IdPa
                 ))}
               </select>
             </label>
+          )}
+          {isStock && (
+            <details className="full">
+              <summary style={{ cursor: "pointer" }}>+ مادة جديدة مو موجودة بالمخزن؟ عرّفها من هنا</summary>
+              <div className="fields" style={{ marginTop: 8 }}>
+                <label className="full">اسم المادة الجديدة<input name="new_name" placeholder="مثلاً: لوح حديد أسود" /></label>
+                <label>
+                  النوع
+                  <select name="new_kind" defaultValue="">
+                    <option value="">—</option>
+                    {MATERIAL_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+                  </select>
+                </label>
+                <label>الرتبة (مثل ST37)<input name="new_grade" /></label>
+                <label>السمك / القياس<input name="new_spec" placeholder="مثلاً: 6 ملم 1500×6000" /></label>
+                <label>
+                  الوحدة
+                  <select name="new_unit" defaultValue="قطعة">
+                    {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </label>
+                {(stores?.length ?? 0) > 1 && (
+                  <label>
+                    المخزن
+                    <select name="new_store_id" defaultValue={stores?.find((x) => x.is_default)?.id ?? stores?.[0]?.id}>
+                      {stores!.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+              <p className="meta">إذا كتبت اسم مادة جديدة، تنضاف للمخزن تلقائياً بسعر هذا البند، وتدخل المخزن ويا باقي المواد عند الاستلام.</p>
+            </details>
           )}
           {kind === "assets" && (
             <>
