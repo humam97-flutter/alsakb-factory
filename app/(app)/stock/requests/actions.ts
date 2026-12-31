@@ -31,6 +31,7 @@ export async function saveMaterialRequest(form: FormData) {
     fail(back, dbError(e2));
   }
   revalidatePath("/stock/requests");
+  revalidatePath("/", "layout");
   redirect(`/stock/requests/${r.id}?ok=` + encodeURIComponent("انرفع الطلب لأمين المخزن."));
 }
 
@@ -46,6 +47,7 @@ export async function approveMaterialRequest(form: FormData) {
   if (error) fail(back, dbError(error));
   revalidatePath("/stock");
   revalidatePath("/stock/requests");
+  revalidatePath("/", "layout");
   redirect(`/stock/vouchers/${data}?ok=` + encodeURIComponent("انوافق على الطلب وانصرفت المواد."));
 }
 
@@ -63,6 +65,7 @@ export async function rejectMaterialRequest(form: FormData) {
     .eq("status", "pending");
   if (error) fail(back, dbError(error));
   revalidatePath("/stock/requests");
+  revalidatePath("/", "layout");
   redirect(back + "?ok=" + encodeURIComponent("انرفض الطلب."));
 }
 
@@ -72,5 +75,6 @@ export async function cancelMaterialRequest(form: FormData) {
   const { error } = await db.from("material_requests").update({ status: "cancelled" }).eq("id", id).eq("status", "pending");
   if (error) fail(`/stock/requests/${id}`, dbError(error));
   revalidatePath("/stock/requests");
+  revalidatePath("/", "layout");
   redirect("/stock/requests?ok=" + encodeURIComponent("انلغى الطلب."));
 }

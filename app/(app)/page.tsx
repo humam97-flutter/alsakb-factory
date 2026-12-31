@@ -18,7 +18,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
   const db = await supabase();
   const t = today();
   const sixAgo = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 6, 1)).toISOString().slice(0, 10);
-  const [{ data: orders }, { data: machines }, { data: materials }, { data: maint }, att, cust, docs, reqs, sup, plans, pnl, settings] = await Promise.all([
+  const [{ data: orders }, { data: machines }, { data: materials }, { data: maint }, att, cust, docs, reqs, sup, plans, pnl, settings, matReqs] = await Promise.all([
     db.from("work_orders").select("id, no, product, client, status, due_date").not("status", "in", "(delivered,cancelled)"),
     db.from("machines").select("id, code, name, status, next_service"),
     db.from("materials").select("id, name, qty, min_qty, unit"),
@@ -28,12 +28,16 @@ export default async function Dashboard({ searchParams }: PageProps) {
     can.docs(me.role)
       ? db.from("documents").select("status, due_date, expires_on").neq("status", "archived").or(`status.eq.pending,expires_on.lte.${addDays(t, 30)}`)
       : none,
-    fin ? db.from("purchase_requests").select("id").eq("status", "pending") : none,
+    can.finance(me.role) ? db.from("purchase_requests").select("id, status").in("status", ["pending", "approved"]) : none,
     fin ? db.from("supplier_balances").select("balance, currency") : none,
     db.from("maintenance_plans").select("id").eq("active", true).lte("next_due", t),
     fin ? db.from("monthly_pnl").select("month, currency, revenue, profit").gte("month", sixAgo) : none,
     fin ? db.from("settings").select("usd_rate").eq("id", 1).maybeSingle() : Promise.resolve({ data: null }),
+    can.stock(me.role) ? db.from("material_requests").select("id").eq("status", "pending") : none,
   ]);
+  const reqPend = (reqs.data ?? []).filter((x) => x.status === "pending").length;
+  const reqAppr = (reqs.data ?? []).filter((x) => x.status === "approved").length;
+  const matPend = matReqs.data?.length ?? 0;
 
   const o = orders ?? [];
   const late = o.filter((x) => x.due_date && x.due_date < t && x.status !== "done");
@@ -83,6 +87,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
         {kpi("clock", late.length, "أوامر متأخرة", "/orders", late.length ? "tone-bad" : "tone-ok")}
         {kpi("machine", `${ms.length - down.length}/${ms.length}`, "مكائن شغالة", "/machines", down.length ? "tone-warn" : "tone-ok")}
         {kpi("stock", low.length, "مواد تحت حد الطلب", "/stock", low.length ? "tone-bad" : "tone-ok")}
+        {reqPend + matPend > 0 && kpi("cart", reqPend + matPend, "طلبات تنتظر موافقتك", matPend && !reqPend ? "/stock/requests?status=pending" : "/purchases/requests", "tone-bad")}
         {att.data && kpi("workers", present, "عمال حاضرون اليوم", "/workers", "tone-info")}
         {fin && kpi("sales", money(rev[5]), "مبيعات هذا الشهر", "/accounts/report", "tone-info")}
         {fin && kpi("wallet", money(profitNow), "ربح هذا الشهر", "/accounts/report", profitNow < 0 ? "tone-bad" : "tone-ok")}
@@ -156,11 +161,13 @@ export default async function Dashboard({ searchParams }: PageProps) {
             {(plans.data?.length ?? 0) > 0 && <li><Link href="/maintenance">صيانة دورية حان موعدها</Link><span className="pill tone-bad">{plans.data!.length}</span></li>}
             {docsPending > 0 && <li><Link href="/documents?status=pending">كتب بانتظار إجراء</Link><span className="pill tone-warn">{docsPending}</span></li>}
             {docsExpiring > 0 && <li><Link href="/documents">مستندات تنتهي خلال شهر</Link><span className="pill tone-bad">{docsExpiring}</span></li>}
-            {(reqs.data?.length ?? 0) > 0 && <li><Link href="/purchases/requests">طلبات شراء تنتظر موافقتك</Link><span className="pill tone-warn">{reqs.data!.length}</span></li>}
+            {matPend > 0 && <li><Link href="/stock/requests?status=pending">طلبات مواد تنتظر موافقتك</Link><span className="pill tone-bad">{matPend}</span></li>}
+            {reqPend > 0 && <li><Link href="/purchases/requests">طلبات شراء تنتظر موافقتك</Link><span className="pill tone-bad">{reqPend}</span></li>}
+            {reqAppr > 0 && <li><Link href="/purchases/requests">طلبات شراء موافق عليها وما انشترت</Link><span className="pill tone-warn">{reqAppr}</span></li>}
             {debtUsd > 0 && <li><Link href="/sales/customers?debt=1">ديون الزبائن بالدولار</Link><span className="num">{money(debtUsd, "USD")}</span></li>}
             {oweIqd > 0 && <li><Link href="/purchases/suppliers">علينا للموردين</Link><span className="num">{money(oweIqd)}</span></li>}
           </ul>
-          {!down.length && !low.length && !maint?.length && !plans.data?.length && !docsPending && !docsExpiring && !reqs.data?.length && (
+          {!down.length && !low.length && !maint?.length && !plans.data?.length && !docsPending && !docsExpiring && !reqPend && !reqAppr && !matPend && (
             <div className="meta">كلشي تمام، ماكو شي يحتاج انتباه.</div>
           )}
         </section>

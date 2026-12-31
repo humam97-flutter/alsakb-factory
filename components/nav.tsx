@@ -3,6 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { NavBadges } from "@/lib/badges";
 import { Icon } from "./icons";
 
 export type NavItem = { href: string; label: string; icon: string };
@@ -18,8 +19,9 @@ const MINI_KEY = "nav-mini";
 
 // القائمة الجانبية: فئات تنفتح وتنسد، بحث بالأقسام، وتصغير لأيقونات. بالموبايل تصير درج ينفتح من زر القائمة
 // المحتوى جاي مفلتر حسب صلاحية الشخص من الـ layout، فكل واحد يشوف فئاته وأقسامه فقط
-export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: React.ReactNode; footer: React.ReactNode }) {
+export function Sidebar({ groups, brand, footer, badges: initial = {} }: { groups: NavGroup[]; brand: React.ReactNode; footer: React.ReactNode; badges?: NavBadges }) {
   const path = usePathname();
+  const badges = useBadges(initial, path);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [mini, setMini] = useState(false);
@@ -78,6 +80,7 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
                   <button type="button" className="side-title" aria-expanded={isOpen} onClick={() => toggle(t)} title={g.title}>
                     {g.icon && <Icon name={g.icon} size={16} />}
                     <span>{g.title}</span>
+                    {!isOpen && <Badge b={sumBadges(g.items.map((it) => badges[it.href]))} />}
                     <svg className="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                   </button>
                 )}
@@ -87,6 +90,7 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
                       <Link key={it.href} href={it.href} title={it.label} aria-current={it.href === current ? "page" : undefined}>
                         <Icon name={it.icon} size={17} />
                         <span>{it.label}</span>
+                        <Badge b={badges[it.href]} />
                         <Pending />
                       </Link>
                     ))}
@@ -105,6 +109,37 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
       </aside>
     </>
   );
+}
+
+// الأرقام تبقى جنب القسم لحد ما الطلبات تخلص؛ تتحدث كل ما تنفتح صفحة، وكل دقيقة، ولما يرجع للنافذة
+function useBadges(initial: NavBadges, path: string) {
+  const [b, setB] = useState(initial);
+  useEffect(() => setB(initial), [initial]);
+  useEffect(() => {
+    let dead = false;
+    const load = () =>
+      fetch("/api/nav-badges", { cache: "no-store" })
+        .then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : null))
+        .then((d) => { if (d && !dead) setB(d); })
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    const onFocus = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => { dead = true; clearInterval(t); document.removeEventListener("visibilitychange", onFocus); };
+  }, [path]);
+  return b;
+}
+
+const sumBadges = (list: (NavBadges[string] | undefined)[]) => {
+  const xs = list.filter((x): x is NavBadges[string] => !!x);
+  if (!xs.length) return undefined;
+  return { n: xs.reduce((a, x) => a + x.n, 0), tone: xs.some((x) => x.tone === "bad") ? ("bad" as const) : ("warn" as const), title: xs.map((x) => x.title).join(" · ") };
+};
+
+function Badge({ b }: { b?: NavBadges[string] }) {
+  if (!b || b.n <= 0) return null;
+  return <span className={`nav-badge ${b.tone}`} title={b.title} aria-label={b.title}>{b.n > 99 ? "99+" : b.n}</span>;
 }
 
 // نقطة تدور جنب القسم اللي انضغط لحد ما تفتح صفحته، حتى يبين إن الضغطة وصلت
@@ -140,7 +175,7 @@ export function PageTitle({ groups }: { groups: NavGroup[] }) {
 }
 
 // تبويبات داخل القسم (المبيعات، المشتريات...)
-export function Nav({ items }: { items: { href: string; label: string }[] }) {
+export function Nav({ items, badges = {} }: { items: { href: string; label: string }[]; badges?: NavBadges }) {
   const path = usePathname();
   // التبويب الفعال هو أطول رابط يطابق بداية المسار
   const hit = (h: string) => (h === "/" ? path === "/" : path === h || path.startsWith(h + "/"));
@@ -152,6 +187,7 @@ export function Nav({ items }: { items: { href: string; label: string }[] }) {
         return (
           <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined}>
             {i.label}
+            <Badge b={badges[i.href]} />
           </Link>
         );
       })}
