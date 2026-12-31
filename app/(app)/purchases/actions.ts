@@ -117,9 +117,39 @@ export async function addPurchaseLine(form: FormData) {
   const back = `/purchases/invoices/${invoiceId}`;
   const { data: inv } = await db.from("purchase_invoices").select("kind, day, currency, supplier_id, received_at").eq("id", invoiceId).single();
   if (!inv) fail("/purchases/invoices", "الفاتورة غير موجودة.");
-  const material_id = STOCK_PURCHASE.includes(inv.kind) ? str(form, "material_id") : null;
+  let material_id = STOCK_PURCHASE.includes(inv.kind) ? str(form, "material_id") : null;
   let description = str(form, "description");
   let unit = str(form, "unit");
+  // مادة جديدة مو موجودة بالمخزن: نعرّفها هنا ونربط البند بيها
+  const newName = STOCK_PURCHASE.includes(inv.kind) ? str(form, "new_name") : null;
+  if (newName) {
+    if (inv.received_at) fail(back, "المواد مستلمة. أضف مادة بفاتورة جديدة حتى يبقى المخزن صحيح.");
+    const spec = str(form, "new_spec");
+    let q = db.from("materials").select("id").eq("name", newName);
+    q = spec ? q.eq("spec", spec) : q.is("spec", null);
+    const { data: same } = await q.limit(1).maybeSingle();
+    if (same) {
+      material_id = same.id;
+    } else {
+      const { data: m, error: em } = await db
+        .from("materials")
+        .insert({
+          name: newName,
+          kind: str(form, "new_kind"),
+          grade: str(form, "new_grade"),
+          spec,
+          unit: str(form, "new_unit") ?? "قطعة",
+          unit_price: numOr0(form, "unit_price"),
+          currency: inv.currency ?? "IQD",
+          ...(str(form, "new_store_id") ? { store_id: str(form, "new_store_id") } : {}),
+        })
+        .select("id")
+        .single();
+      if (em) fail(back, dbError(em));
+      material_id = m.id;
+    }
+    revalidatePath("/stock");
+  }
   if (material_id) {
     const { data: m } = await db.from("materials").select("name, spec, unit").eq("id", material_id).single();
     if (m) {
