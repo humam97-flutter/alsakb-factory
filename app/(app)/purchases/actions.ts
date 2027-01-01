@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/auth";
 import { dbError, fail, numOr0, numOrNull, str } from "@/lib/form";
-import { ASSET_LIFE, PURCHASE_KIND, STOCK_PURCHASE } from "@/lib/labels";
+import { ASSET_LIFE, PURCHASE_KIND, REQUEST_STATUS, STOCK_PURCHASE } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
 
 // ---------- الموردين ----------
@@ -55,14 +55,22 @@ export async function saveRequest(form: FormData) {
   });
   if (error) fail(back, dbError(error));
   revalidatePath(back);
+  revalidatePath("/", "layout");
   redirect(back + "?ok=" + encodeURIComponent("انرفع الطلب."));
 }
 
 export async function setRequestStatus(form: FormData) {
   const db = await supabase();
-  const { error } = await db.from("purchase_requests").update({ status: str(form, "status") }).eq("id", str(form, "id")!);
-  if (error) fail("/purchases/requests", dbError(error));
+  const id = str(form, "id");
+  const status = str(form, "status");
+  const b = str(form, "back");
+  const back = b && b.startsWith("/purchases/requests") ? b : "/purchases/requests";
+  if (!id || !status || !REQUEST_STATUS[status]) fail(back, "ما وصلت الحالة، حدّث الصفحة وجرب مرة ثانية.");
+  const { error } = await db.from("purchase_requests").update({ status }).eq("id", id);
+  if (error) fail(back, dbError(error));
   revalidatePath("/purchases/requests");
+  revalidatePath("/", "layout");
+  redirect(back + (back.includes("?") ? "&" : "?") + "ok=" + encodeURIComponent(`صارت الحالة: ${REQUEST_STATUS[status].label}`));
 }
 
 export async function deleteRequest(form: FormData) {
@@ -70,6 +78,8 @@ export async function deleteRequest(form: FormData) {
   const { error } = await db.from("purchase_requests").delete().eq("id", str(form, "id")!);
   if (error) fail("/purchases/requests", dbError(error));
   revalidatePath("/purchases/requests");
+  revalidatePath("/", "layout");
+  if (str(form, "back")) redirect("/purchases/requests?ok=" + encodeURIComponent("انحذف الطلب."));
 }
 
 // ---------- فواتير الشراء ----------

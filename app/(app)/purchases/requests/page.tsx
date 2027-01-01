@@ -3,7 +3,8 @@ import { Alert, Input, Pill, Select, type PageProps } from "@/components/ui";
 import { can, getMe } from "@/lib/auth";
 import { num, PURCHASE_KIND, REQUEST_STATUS, UNITS } from "@/lib/labels";
 import { supabase } from "@/lib/supabase/server";
-import { deleteRequest, saveRequest, setRequestStatus } from "../actions";
+import { deleteRequest, saveRequest } from "../actions";
+import { RequestStatusButtons } from "./status-buttons";
 
 export default async function RequestsPage({ searchParams }: PageProps) {
   const { error, ok, all } = await searchParams;
@@ -71,7 +72,7 @@ export default async function RequestsPage({ searchParams }: PageProps) {
                       {r.order && <div className="meta">أمر #{(r.order as unknown as { no: number }).no}</div>}
                     </td>
                     <td style={{ whiteSpace: "normal", minWidth: 180 }}>
-                      {r.description}
+                      <Link href={`/purchases/requests/${r.id}`}>{r.description}</Link>
                       {r.note && <div className="meta">{r.note}</div>}
                     </td>
                     <td className="n num">{r.qty ? `${num(r.qty)} ${r.unit ?? ""}` : ""}</td>
@@ -80,12 +81,7 @@ export default async function RequestsPage({ searchParams }: PageProps) {
                     <td>{who.get(r.created_by)}</td>
                     <td>
                       {approve ? (
-                        <form action={setRequestStatus} className="seg" role="group" aria-label="الحالة">
-                          <input type="hidden" name="id" value={r.id} />
-                          {Object.entries(REQUEST_STATUS).map(([k, v]) => (
-                            <button key={k} type="submit" name="status" value={k} className={`tone-${v.tone}`} aria-pressed={r.status === k}>{v.label}</button>
-                          ))}
-                        </form>
+                        <RequestStatusButtons id={r.id} status={r.status} back={all ? "/purchases/requests?all=1" : "/purchases/requests"} />
                       ) : (
                         <Pill map={REQUEST_STATUS} value={r.status} />
                       )}

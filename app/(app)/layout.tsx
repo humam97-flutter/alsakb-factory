@@ -5,10 +5,12 @@ import { Icon } from "@/components/icons";
 import { PageTitle, Sidebar, type NavGroup } from "@/components/nav";
 import { Mark } from "@/components/letterhead";
 import { getAlerts } from "@/lib/alerts";
+import { navBadges } from "@/lib/badges";
 import { getBrand } from "@/lib/brand";
 import { getAccess, getMe, type Me } from "@/lib/auth";
 import { SECTIONS } from "@/lib/perms";
 import { ROLE } from "@/lib/labels";
+import { supabase } from "@/lib/supabase/server";
 import { signOut } from "../login/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -16,6 +18,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const r = me.role;
   // التنبيهات تتحمل بالخلفية (Suspense) حتى ما تأخر فتح الصفحة
   const [brand, access] = await Promise.all([getBrand(), getAccess()]);
+  // أرقام الشغلات المفتوحة جنب الأقسام (طلبات تنتظر موافقة...)، والقائمة تحدّثها بنفسها بعدين
+  const badges = await navBadges(await supabase(), r, access).catch(() => ({}));
   // القائمة من نفس جدول الأقسام اللي تنفحص بيه الصلاحيات (lib/perms.ts)
   const groups: NavGroup[] = SECTIONS.map((g) => ({
     title: g.title,
@@ -30,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="shell">
       <Sidebar
         groups={groups}
+        badges={badges}
         brand={
           <Link href="/" className="brand-link">
             <Mark logo={brand.logo} />

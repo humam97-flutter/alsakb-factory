@@ -19,18 +19,19 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
   const out: AlertItem[] = [];
   const none = Promise.resolve({ data: null });
 
-  const [orders, materials, machines, plans, maint, reqs, docs, invoices, purchases] = await Promise.all([
+  const [orders, materials, machines, plans, maint, reqs, docs, invoices, purchases, matReqs] = await Promise.all([
     db.from("work_orders").select("id, no, product, due_date, status").in("status", ["new", "in_progress", "on_hold", "done"]).lte("due_date", addDays(t, 2)),
     db.from("materials").select("id, name, spec, qty, min_qty, unit").not("min_qty", "is", null),
     db.from("machines").select("id, code, name, status").in("status", ["broken"]),
     db.from("maintenance_plans").select("id, task, machine_id, every_days, every_hours, last_done, last_hours, next_due, machine:machines(code, name, hours_day)").eq("active", true),
     db.from("maintenance").select("id, priority").neq("state", "done"),
-    can.finance(r) ? db.from("purchase_requests").select("id, description").eq("status", "pending") : none,
+    can.finance(r) ? db.from("purchase_requests").select("id, description, status").in("status", ["pending", "approved"]) : none,
     can.docs(r)
       ? db.from("documents").select("id, ref_no, subject, status, due_date, expires_on").neq("status", "archived").or(`and(status.eq.pending,due_date.lte.${t}),expires_on.lte.${addDays(t, 30)}`)
       : none,
     can.finance(r) ? db.from("invoices").select("id, no, due_date, currency, customer:customers(name)").eq("cancelled", false).lt("due_date", t) : none,
     can.finance(r) ? db.from("purchase_invoices").select("id, no, due_date, currency, supplier:suppliers(name)").lte("due_date", addDays(t, 3)) : none,
+    can.stock(r) ? db.from("material_requests").select("id, no").eq("status", "pending") : none,
   ]);
 
   for (const o of orders.data ?? []) {
@@ -61,7 +62,13 @@ export async function collectAlerts(db: Db, me: Pick<Me, "role">): Promise<Alert
       out.push({ level: Number(m.qty) <= 0 ? "bad" : "warn", group: "المخزن", text: `${m.name}${m.spec ? " " + m.spec : ""}: باقي ${num(m.qty)} ${m.unit}`, href: "/stock/reorder" });
     }
   }
-  if ((reqs.data?.length ?? 0) > 0) out.push({ level: "warn", group: "المشتريات", text: `${reqs.data!.length} طلب شراء ينتظر موافقتك`, href: "/purchases/requests" });
+  const reqPend = (reqs.data ?? []).filter((x) => x.status === "pending").length;
+  const reqAppr = (reqs.data ?? []).filter((x) => x.status === "approved").length;
+  if (reqPend) out.push({ level: "warn", group: "المشتريات", text: `${reqPend} طلب شراء ينتظر موافقتك`, href: "/purchases/requests" });
+  if (reqAppr) out.push({ level: "warn", group: "المشتريات", text: `${reqAppr} طلب شراء موافق عليه وبعده ما انشترى`, href: "/purchases/requests" });
+  const mr = matReqs.data ?? [];
+  if (mr.length === 1) out.push({ level: "warn", group: "المخزن", text: `طلب مواد #${mr[0].no} ينتظر موافقتك`, href: `/stock/requests/${mr[0].id}` });
+  else if (mr.length > 1) out.push({ level: "warn", group: "المخزن", text: `${mr.length} طلب مواد ينتظر موافقتك`, href: "/stock/requests?status=pending" });
   for (const d of docs.data ?? []) {
     const exp = d.expires_on && d.expires_on <= addDays(t, 30);
     out.push({
